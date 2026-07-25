@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, Switch, StyleSheet, Platform } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, Switch, StyleSheet, Platform, Linking } from 'react-native';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
@@ -99,6 +99,10 @@ export default function SettingsScreen() {
         }},
       ],
     });
+  };
+
+  const handleKoFi = () => {
+    Linking.openURL('https://ko-fi.com/pillwise');
   };
 
   return (
@@ -215,6 +219,23 @@ export default function SettingsScreen() {
       </View>
 
       <View style={styles.section}>
+        <Text style={[styles.sectionTitle, { color: colors.textPrimary, fontSize: fonts.xl }]}>Support</Text>
+        <View style={[styles.row, { borderBottomWidth: 0 }]}>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.rowLabel, { color: colors.textPrimary, fontSize: fonts.base }]}>Ko-Fi</Text>
+            <Text style={[styles.rowDesc, { color: colors.textSecondary, fontSize: fonts.sm }]}>Your contribution helps keep the app ad-free, fund new features, and cover development costs</Text>
+          </View>
+          <TouchableOpacity
+            style={[styles.changeBtn, { backgroundColor: `${colors.primary}20`, flexDirection: 'row', alignItems: 'center' }]}
+            onPress={handleKoFi}
+          >
+            <Ionicons name="cafe-outline" size={16} color={colors.primary} />
+            <Text style={{ color: colors.primary, fontSize: fonts.base, fontWeight: '600', marginLeft: 4 }}>Support</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      <View style={styles.section}>
         <Text style={[styles.sectionTitle, { color: colors.textPrimary, fontSize: fonts.xl }]}>About</Text>
         {[{ label: 'Version', value: 'v1.0' }, { label: 'Description', value: 'Smart Medication Management' }].map((item, i) => (
           <View key={i} style={[styles.detailRow, { borderBottomWidth: i === 0 ? StyleSheet.hairlineWidth : 0, borderBottomColor: colors.border }]}>
@@ -238,7 +259,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#E5E7EB' },
   rowLabel: { fontWeight: '500' },
   rowDesc: { marginTop: 2 },
-  changeBtn: { paddingHorizontal: 18, paddingVertical: 8, borderRadius: 8 },
+  changeBtn: { paddingHorizontal: 18, paddingVertical: 8, borderRadius: 8, minWidth: 100, alignItems: 'center' },
   sizeRow: { flexDirection: 'row', gap: 8 },
   sizeBtn: { flex: 1, paddingVertical: 10, borderRadius: 8, borderWidth: 1, alignItems: 'center' },
   sizeText: { fontWeight: '600' },
