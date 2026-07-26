@@ -155,7 +155,7 @@ export default function MedicationDetailScreen({ route, navigation }: Props) {
       await createEventInCalendarAsync({
         title: `${med.name} runs out`,
         startDate: depDate,
-        endDate: new Date(depDate.getTime() + 86400000),
+        endDate: depDate,
         allDay: true,
         notes: `Your ${med.name} supply is estimated to end today. If you don't fail any dosage.`,
       });
