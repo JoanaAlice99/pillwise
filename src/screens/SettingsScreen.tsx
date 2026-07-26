@@ -219,10 +219,10 @@ export default function SettingsScreen() {
       </View>
 
       <View style={styles.section}>
-        <Text style={[styles.sectionTitle, { color: colors.textPrimary, fontSize: fonts.xl }]}>Support</Text>
+        <Text style={[styles.sectionTitle, { color: colors.textPrimary, fontSize: fonts.xl }]}>Support The App ❤️</Text>
         <View style={[styles.row, { borderBottomWidth: 0 }]}>
           <View style={{ flex: 1 }}>
-            <Text style={[styles.rowLabel, { color: colors.textPrimary, fontSize: fonts.base }]}>Ko-Fi</Text>
+            <Text style={[styles.rowLabel, { color: colors.textPrimary, fontSize: fonts.base }]}>Buy Me a Ko-fi</Text>
             <Text style={[styles.rowDesc, { color: colors.textSecondary, fontSize: fonts.sm }]}>Your contribution helps keep the app ad-free, fund new features, and cover development costs</Text>
           </View>
           <TouchableOpacity
@@ -230,7 +230,7 @@ export default function SettingsScreen() {
             onPress={handleKoFi}
           >
             <Ionicons name="cafe-outline" size={16} color={colors.primary} />
-            <Text style={{ color: colors.primary, fontSize: fonts.base, fontWeight: '600', marginLeft: 4 }}>Support</Text>
+            <Text style={{ color: colors.primary, fontSize: fonts.base, fontWeight: '600' }}>Support</Text>
           </TouchableOpacity>
         </View>
       </View>
