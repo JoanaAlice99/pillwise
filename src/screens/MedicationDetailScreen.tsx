@@ -224,12 +224,12 @@ export default function MedicationDetailScreen({ route, navigation }: Props) {
           <Text style={[styles.detailValue, { color: ended ? '#EF5350' : '#4CAF50', fontSize: fonts.base }]}>{ended ? 'Ended' : fullDays <= med.lowStockThresholdDays ? 'Low Stock' : 'In Stock'}</Text>
         </View>
         <View style={styles.detailRow}>
-          <Text style={[styles.detailLabel, { color: colors.textSecondary, fontSize: fonts.base }]}>Total Pills</Text>
+          <Text style={[styles.detailLabel, { color: colors.textSecondary, fontSize: fonts.base }]}>Total Units</Text>
           <Text style={[styles.detailValue, { color: colors.textPrimary, fontSize: fonts.base }]}>{effPills}</Text>
         </View>
         <View style={styles.detailRow}>
           <Text style={[styles.detailLabel, { color: colors.textSecondary, fontSize: fonts.base }]}>Daily Dosage</Text>
-          <Text style={[styles.detailValue, { color: colors.textPrimary, fontSize: fonts.base }]}>{med.dailyDosage} pill{med.dailyDosage !== 1 ? 's' : ''}{med.dosageIntervalDays > 1 ? ` every ${med.dosageIntervalDays} days` : '/day'}</Text>
+          <Text style={[styles.detailValue, { color: colors.textPrimary, fontSize: fonts.base }]}>{med.dailyDosage} unit{med.dailyDosage !== 1 ? 's' : ''}{med.dosageIntervalDays > 1 ? ` every ${med.dosageIntervalDays} days` : '/day'}</Text>
         </View>
         <View style={styles.detailRow}>
           <Text style={[styles.detailLabel, { color: colors.textSecondary, fontSize: fonts.base }]}>Supply Left</Text>
@@ -252,7 +252,7 @@ export default function MedicationDetailScreen({ route, navigation }: Props) {
       <View style={[styles.card, { backgroundColor: colors.surface }]}>
         <Text style={[styles.sectionTitle, { color: colors.textPrimary, fontSize: fonts.xl }]}>Stock Details</Text>
         <View style={styles.detailRow}>
-          <Text style={[styles.detailLabel, { color: colors.textSecondary, fontSize: fonts.base }]}>Pills per Box</Text>
+          <Text style={[styles.detailLabel, { color: colors.textSecondary, fontSize: fonts.base }]}>Units per Box</Text>
           <Text style={[styles.detailValue, { color: colors.textPrimary, fontSize: fonts.base }]}>{med.pillsPerBox}</Text>
         </View>
         <View style={styles.detailRow}>
@@ -264,7 +264,7 @@ export default function MedicationDetailScreen({ route, navigation }: Props) {
           </View>
         </View>
         <View style={styles.detailRow}>
-          <Text style={[styles.detailLabel, { color: colors.textSecondary, fontSize: fonts.base }]}>Extra Pills</Text>
+          <Text style={[styles.detailLabel, { color: colors.textSecondary, fontSize: fonts.base }]}>Extra Units</Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <TouchableOpacity onPress={() => restockPills(-1)} style={[styles.restockBtn, { backgroundColor: 'rgba(239,83,80,0.12)' }]}><Ionicons name="remove" size={16} color="#EF5350" /></TouchableOpacity>
             <Text style={[styles.detailValue, { color: colors.textPrimary, fontSize: fonts.base }]}>{med.extraPills || 0}</Text>

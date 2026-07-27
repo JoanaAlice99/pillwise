@@ -185,10 +185,10 @@ export default function AddMedicationScreen({ route, navigation }: Props) {
           <View style={styles.section}>
             <Text style={[styles.sectionTitle, { color: colors.textPrimary, fontSize: fonts.xl }]}>Stock</Text>
             <View style={styles.row}>
-              <View style={{ flex: 1 }}>{field('Pills per Box', 'pillsPerBox', { numeric: true, integer: true, placeholder: 'e.g. 30' })}</View>
+              <View style={{ flex: 1 }}>{field('Units per Box', 'pillsPerBox', { numeric: true, integer: true, placeholder: 'e.g. 30' })}</View>
               <View style={{ flex: 1 }}>{field('Boxes', 'boxCount', { numeric: true, integer: true, placeholder: 'e.g. 2' })}</View>
             </View>
-            {field('Extra Loose Pills', 'extraPills', { numeric: true, integer: true, placeholder: 'e.g. 5' })}
+            {field('Extra Loose Units', 'extraPills', { numeric: true, integer: true, placeholder: 'e.g. 5' })}
             {field('Low Stock Threshold (days)', 'lowStockThresholdDays', { numeric: true, integer: true, placeholder: 'e.g. 30' })}
           </View>
         )}

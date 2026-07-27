@@ -84,7 +84,7 @@ export default function MedicationCard({ med, todayTaken, totalTaken, lastDoseTs
         <View style={styles.chip}>
           <Ionicons name="cube-outline" size={14} color={colors.textSecondary} />
           <Text style={[styles.chipText, { color: colors.textSecondary, fontSize: fonts.xs }]}>
-            {med.boxCount} box{med.boxCount !== 1 ? 'es' : ''}{med.extraPills ? ` + ${med.extraPills}p` : ''}
+            {med.boxCount} box{med.boxCount !== 1 ? 'es' : ''}{med.extraPills ? ` + ${med.extraPills}u` : ''}
           </Text>
         </View>
         <View style={styles.chip}>
