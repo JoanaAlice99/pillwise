@@ -1,8 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
-import { View, Text, ScrollView, TextInput, TouchableOpacity, StyleSheet, KeyboardAvoidingView, Platform, Image } from 'react-native';
+import { View, Text, ScrollView, TextInput, TouchableOpacity, StyleSheet, KeyboardAvoidingView, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Print from 'expo-print';
 import { StorageAccessFramework, readAsStringAsync } from 'expo-file-system/legacy';
+import { Asset } from 'expo-asset';
 import * as Sharing from 'expo-sharing';
 import { useTheme } from '../utils/theme';
 import { useAlert } from '../utils/alertContext';
@@ -57,11 +58,10 @@ export default function ProfileScreen({ route }: ProfileScreenProps) {
 
   const handleGenerateReport = async () => {
     try {
-      let logoHtml = '<div class="logo-badge"><span>PillWise</span></div>';
-      try {
-        const favicon = Image.resolveAssetSource(require('../../assets/favicon.png'));
-        logoHtml = `<img src="${favicon.uri}" width="42" height="42" style="border-radius: 10px;" alt="PillWise" />`;
-      } catch {}
+      const logoAsset = Asset.fromModule(require('../../assets/favicon.png'));
+      await logoAsset.downloadAsync();
+      const logoBase64 = await readAsStringAsync(logoAsset.localUri, { encoding: 'base64' });
+      let logoHtml = `<img src="data:image/png;base64,${logoBase64}" width="42" height="42" style="border-radius: 10px;" alt="PillWise" />`;
       const meds = await getAllMedications();
       const name = [p.firstName, p.secondName, p.lastName].filter(Boolean).join(' ') || 'Not provided';
       const birthdate = p.birthdate
@@ -69,15 +69,22 @@ export default function ProfileScreen({ route }: ProfileScreenProps) {
         : 'Not provided';
       const today = new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
 
-      const medRows = meds.map(m => `
+      const medRows = meds.map(m => {
+        const depDays = m.dailyDosage > 0 ? Math.max(0, Math.ceil(m.totalPills / m.dailyDosage) - 1) : 0;
+        const depDate = new Date();
+        depDate.setDate(depDate.getDate() + depDays);
+        const depDateStr = m.totalPills <= 0 ? '—' : depDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+        return `
         <tr>
           <td>${escHtml(m.name)}</td>
           <td>${m.milligramStrength > 0 ? `${m.milligramStrength} mg` : '—'}</td>
-          <td>${m.dailyDosage} pill${m.dailyDosage !== 1 ? 's' : ''}${m.dosageIntervalDays > 1 ? ` every ${m.dosageIntervalDays} days` : '/day'}</td>
+          <td>${m.dailyDosage}x ${m.dosageIntervalDays > 1 ? ` every ${m.dosageIntervalDays} days` : '/day'}</td>
           <td>${m.totalPills}</td>
-          <td class="${m.isLowStock || m.totalPills <= 0 ? 'low' : 'ok'}">${m.totalPills <= 0 ? 'Out' : m.isLowStock ? 'Low' : 'In Stock'}</td>
-        </tr>
-      `).join('');
+
+          <td>${depDateStr}</td>
+          <td>${m.notes ? escHtml(m.notes) : '—'}</td>
+        </tr>`;
+      }).join('');
 
       const html = `<!DOCTYPE html>
 <html>
@@ -112,7 +119,7 @@ export default function ProfileScreen({ route }: ProfileScreenProps) {
   <div class="logo-row">
     ${logoHtml}
     <div class="logo-text">
-      <h1>Medical Report</h1>
+      <h1>Medication Report</h1>
       <div class="logo-sub">PillWise</div>
     </div>
   </div>
@@ -127,7 +134,7 @@ export default function ProfileScreen({ route }: ProfileScreenProps) {
   ${meds.length === 0 ? '<p style="color: #999; font-style: italic;">No medications registered.</p>' : `
   <table>
     <thead>
-      <tr><th>Name</th><th>Strength</th><th>Dosage</th><th>Stock</th><th>Status</th></tr>
+      <tr><th>Name</th><th>Strength</th><th>Dosage</th><th>Stock (Units)</th><th>Depletion Date</th><th>Notes</th></tr>
     </thead>
     <tbody>${medRows}</tbody>
   </table>`}
