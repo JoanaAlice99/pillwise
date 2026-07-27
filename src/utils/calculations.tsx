@@ -55,6 +55,6 @@ export function formatInterval(days: number): string {
     }
     return `Every ${roundedHours} hour${roundedHours !== 1 ? 's' : ''}`;
   }
-  if (days === 1) return '/day';
+  if (days === 1) return 'Every day';
   return `Every ${days} day${days !== 1 ? 's' : ''}`;
 }

@@ -36,7 +36,7 @@ export default function MedicationCard({ med, todayTaken, totalTaken, lastDoseTs
   const fullDays = effDaily > 0 ? Math.floor(effPills / effDaily) : effPills;
   const ended = effPills <= 0;
   const supplyDays = effDaily > 0 && effPills > 0 ? Math.max(0, Math.ceil(effPills / effDaily) - 1) : 0;
-  const supplyText = ended ? 'ended' : supplyDays === 0 && effPills < effDaily ? `${effPills} pill${effPills > 1 ? 's' : ''} left` : supplyDays === 0 ? 'ends today' : DateFormatter.formatSupply(supplyDays);
+  const supplyText = ended ? 'ended' : supplyDays === 0 && effPills < effDaily ? `${effPills} unit${effPills > 1 ? 's' : ''} left` : supplyDays === 0 ? 'ends today' : DateFormatter.formatSupply(supplyDays);
   const depletionText = ended ? '' : (() => { const d = new Date(); d.setDate(d.getDate() + supplyDays); return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' as const }); })();
   const effLow = fullDays <= med.lowStockThresholdDays;
   const pct = med.lowStockThresholdDays > 0 ? Math.min(fullDays / med.lowStockThresholdDays, 1) : 1;
