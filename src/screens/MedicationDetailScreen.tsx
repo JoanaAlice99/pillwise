@@ -185,10 +185,10 @@ export default function MedicationDetailScreen({ route, navigation }: Props) {
   const done = periodEnded ? extraDoses >= med.dailyDosage : todayTaken >= med.dailyDosage;
   const remaining = done ? 0 : (periodEnded ? Math.max(0, med.dailyDosage - extraDoses) : med.dailyDosage - todayTaken);
   const canTake = effPills > 0 && !done;
-  const dateOpts: Intl.DateTimeFormatOptions = med.dosageIntervalDays >= 365 ? { month: 'short', day: 'numeric', year: 'numeric' } : { month: 'short', day: 'numeric' };
+  const dateOpts: Intl.DateTimeFormatOptions = med.dosageIntervalDays >= 365 ? { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' } : { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' };
   const nextDoseText = ended ? '' : canTake ? 'Now' : (() => {
     const pd = ps ? new Date(new Date(ps).getTime() + med.dosageIntervalDays * 86400000) : new Date(Date.now() + med.dosageIntervalDays * 86400000);
-    return `Next: ${pd.toLocaleDateString(undefined, dateOpts)}`;
+    return `${pd.toLocaleDateString(undefined, dateOpts)}`;
   })();
 
   return (
