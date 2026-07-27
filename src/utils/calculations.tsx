@@ -44,3 +44,17 @@ export class StockCalculator {
     return meds.reduce((sum, m) => sum + m.boxCount, 0);
   }
 }
+
+export function formatInterval(days: number): string {
+  const hours = days * 24;
+  const roundedHours = Math.round(hours);
+  if (Math.abs(hours - roundedHours) < 0.01 && roundedHours < 24) {
+    if (roundedHours === 0) {
+      const mins = Math.round(hours * 60);
+      return `Every ${mins} min`;
+    }
+    return `Every ${roundedHours} hour${roundedHours !== 1 ? 's' : ''}`;
+  }
+  if (days === 1) return '/day';
+  return `Every ${days} day${days !== 1 ? 's' : ''}`;
+}

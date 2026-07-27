@@ -3,6 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../utils/theme';
 import { DateFormatter } from '../utils/dateFormatter';
 import { Medication } from '../models/Medication';
+import { formatInterval } from '../utils/calculations';
 import StockBar from './StockBar';
 
 function getStockColor(pct: number): string {
@@ -59,7 +60,7 @@ export default function MedicationCard({ med, todayTaken, totalTaken, lastDoseTs
         </View>
         <View style={{ flex: 1 }}>
           <Text style={[styles.name, { color: colors.textPrimary, fontSize: fonts.xl }]}>{med.name}</Text>
-          <Text style={[styles.strength, { color: colors.textSecondary, fontSize: fonts.sm }]}>{med.milligramStrength}mg</Text>
+          <Text style={[styles.strength, { color: colors.textSecondary, fontSize: fonts.sm }]}>{med.milligramStrength}{med.strengthUnit || 'mg'} {med.medicationType}</Text>
         </View>
         {!ended && (
           <TouchableOpacity
@@ -94,7 +95,7 @@ export default function MedicationCard({ med, todayTaken, totalTaken, lastDoseTs
         {med.dosageIntervalDays > 0 && (
           <View style={styles.chip}>
             <Ionicons name="repeat-outline" size={14} color={colors.textSecondary} />
-            <Text style={[styles.chipText, { color: colors.textSecondary, fontSize: fonts.xs }]}>Every {med.dosageIntervalDays}d</Text>
+            <Text style={[styles.chipText, { color: colors.textSecondary, fontSize: fonts.xs }]}>{formatInterval(med.dosageIntervalDays)}</Text>
           </View>
         )}
         <View style={[styles.chip, effLow && { borderColor: '#FFA726' }]}>

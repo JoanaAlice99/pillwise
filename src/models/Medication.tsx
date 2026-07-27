@@ -1,7 +1,9 @@
 interface MedicationData {
   id?: number;
   name?: string;
+  medicationType?: string;
   milligramStrength?: number;
+  strengthUnit?: string;
   pillsPerBox?: number;
   boxCount?: number;
   extraPills?: number;
@@ -17,7 +19,9 @@ interface MedicationData {
 export class Medication {
   id: number;
   name: string;
+  medicationType: string;
   milligramStrength: number;
+  strengthUnit: string;
   pillsPerBox: number;
   boxCount: number;
   extraPills: number;
@@ -32,7 +36,9 @@ export class Medication {
   constructor(data: MedicationData = {}) {
     this.id = data.id || Date.now();
     this.name = data.name || '';
+    this.medicationType = data.medicationType || '';
     this.milligramStrength = data.milligramStrength || 0;
+    this.strengthUnit = data.strengthUnit || 'mg';
     this.pillsPerBox = data.pillsPerBox || 0;
     this.boxCount = data.boxCount || 0;
     this.extraPills = data.extraPills || 0;

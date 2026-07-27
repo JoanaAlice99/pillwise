@@ -14,8 +14,8 @@ type RootStackParamList = {
 
 type Props = NativeStackScreenProps<RootStackParamList, 'EditMedication'>;
 
-const UNIT_MULTIPLIER = { day: 1, week: 7, month: 30, year: 365 };
-const UNIT_LABELS: Record<string, string> = { day: 'Day(s)', week: 'Week(s)', month: 'Month(s)', year: 'Year(s)' };
+const UNIT_MULTIPLIER = { hour: 1/24, day: 1, week: 7, month: 30, year: 365 };
+const UNIT_LABELS: Record<string, string> = { hour: 'Hour(s)', day: 'Day(s)', week: 'Week(s)', month: 'Month(s)', year: 'Year(s)' };
 
 export default function EditMedicationScreen({ route, navigation }: Props) {
   const { colors, fonts } = useTheme();
@@ -23,13 +23,16 @@ export default function EditMedicationScreen({ route, navigation }: Props) {
   const { id } = route.params;
 
   const [name, setName] = useState('');
+  const [medicationType, setMedicationType] = useState('');
   const [milligramStrength, setMilligramStrength] = useState('');
+  const [strengthUnit, setStrengthUnit] = useState('mg');
+  const [customUnit, setCustomUnit] = useState('');
   const [pillsPerBox, setPillsPerBox] = useState('');
   const [boxCount, setBoxCount] = useState('');
   const [extraPills, setExtraPills] = useState('0');
   const [dailyDosage, setDailyDosage] = useState('');
   const [intervalValue, setIntervalValue] = useState('1');
-  const [intervalUnit, setIntervalUnit] = useState<'day' | 'week' | 'month' | 'year'>('day');
+  const [intervalUnit, setIntervalUnit] = useState<'hour' | 'day' | 'week' | 'month' | 'year'>('day');
   const [intervalPreset, setIntervalPreset] = useState<'daily' | 'weekly' | 'monthly' | 'yearly' | 'custom'>('daily');
   const [lowStockThresholdDays, setLowStockThresholdDays] = useState('30');
   const [notes, setNotes] = useState('');
@@ -44,7 +47,11 @@ export default function EditMedicationScreen({ route, navigation }: Props) {
     const med = await getMedication(id);
     if (med) {
       setName(med.name);
+      setMedicationType(med.medicationType || '');
       setMilligramStrength(String(med.milligramStrength || ''));
+      const su = med.strengthUnit || 'mg';
+      setStrengthUnit(su === 'mg' ? 'mg' : 'custom');
+      setCustomUnit(su !== 'mg' ? su : '');
       setPillsPerBox(String(med.pillsPerBox || ''));
       setBoxCount(String(med.boxCount || ''));
       setExtraPills(String(med.extraPills || '0'));
@@ -76,6 +83,10 @@ export default function EditMedicationScreen({ route, navigation }: Props) {
     const pillBox = parseInt(pillsPerBox, 10) || 0;
     const boxCnt = parseInt(boxCount, 10) || 0;
     const loose = parseInt(extraPills, 10) || 0;
+    if (boxCnt > 0 && pillBox === 0) {
+      showAlert({ title: 'Required', message: 'Units per Box is required when Boxes is greater than 0.' });
+      return;
+    }
     if (pillBox * boxCnt + loose === 0) {
       showAlert({ title: 'Required', message: 'You must have at least some stock.' });
       return;
@@ -84,13 +95,15 @@ export default function EditMedicationScreen({ route, navigation }: Props) {
     const data = {
       id,
       name: trimmedName,
+      medicationType: medicationType.trim().replace(/\s+/g, ' '),
       milligramStrength: parseFloat(milligramStrength) || 0,
+      strengthUnit: strengthUnit === 'custom' ? customUnit : 'mg',
       pillsPerBox: pillBox,
       boxCount: boxCnt,
       extraPills: loose,
       dailyDosage: parseFloat(dailyDosage) || 1,
       dosageIntervalDays: intervalPreset === 'daily' ? 1 : intervalPreset === 'weekly' ? 7 : intervalPreset === 'monthly' ? 30 : intervalPreset === 'yearly' ? 365 : (parseInt(intervalValue, 10) || 1) * UNIT_MULTIPLIER[intervalUnit],
-      lowStockThresholdDays: parseInt(lowStockThresholdDays, 10) || 30,
+      lowStockThresholdDays: Math.min(365, Math.max(1, parseInt(lowStockThresholdDays, 10) || 30)),
       notes: notes.trim().replace(/\s+/g, ' ').replace(/\n{3,}/g, '\n\n'),
       periodStart: existing ? existing.periodStart : null,
     };
@@ -98,13 +111,23 @@ export default function EditMedicationScreen({ route, navigation }: Props) {
     navigation.goBack();
   };
 
-  const field = (label: string, value: string, onChange: (t: string) => void, opts: { placeholder?: string; numeric?: boolean; integer?: boolean; multiline?: boolean; maxLength?: number } = {}) => (
+  const field = (label: string, value: string, onChange: (t: string) => void, opts: { placeholder?: string; numeric?: boolean; integer?: boolean; multiline?: boolean; maxLength?: number; clampMin?: number; clampMax?: number } = {}) => (
     <View style={{ marginBottom: 14 }}>
       <Text style={[styles.label, { color: colors.textSecondary, fontSize: fonts.sm }]}>{label}</Text>
       <TextInput
         style={[styles.input, { backgroundColor: colors.surface, color: colors.textPrimary, borderColor: colors.border, fontSize: fonts.base }]}
         value={value}
-        onChangeText={t => onChange(opts.integer ? t.replace(/\D/g, '') : opts.numeric ? t.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1') : t)}
+        onChangeText={t => {
+          let v = opts.integer ? t.replace(/\D/g, '') : opts.numeric ? t.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1') : t;
+          if (opts.clampMin !== undefined || opts.clampMax !== undefined) {
+            const n = parseInt(v, 10);
+            if (!isNaN(n)) {
+              if (opts.clampMax !== undefined && n > opts.clampMax) v = String(opts.clampMax);
+              if (opts.clampMin !== undefined && n < opts.clampMin) v = String(opts.clampMin);
+            }
+          }
+          onChange(v);
+        }}
         placeholder={opts.placeholder || ''} placeholderTextColor={colors.textSecondary}
         keyboardType={opts.numeric ? 'numeric' : 'default'}
         multiline={opts.multiline}
@@ -126,23 +149,72 @@ export default function EditMedicationScreen({ route, navigation }: Props) {
 
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: colors.textPrimary, fontSize: fonts.xl }]}>Medication</Text>
-          {field('Medication Name', name, setName, { placeholder: 'e.g. Amoxicillin', maxLength: 50 })}
-          {field('Strength (mg)', milligramStrength, setMilligramStrength, { numeric: true, placeholder: 'e.g. 500', maxLength: 8 })}
+          <View style={{ marginBottom: 14 }}>
+            <Text style={[styles.label, { color: colors.textSecondary, fontSize: fonts.sm }]}>Medication Name</Text>
+            <TextInput
+              style={[styles.input, { backgroundColor: colors.surface, color: colors.textPrimary, borderColor: colors.border, fontSize: fonts.base }]}
+              value={name}
+              onChangeText={t => setName(t.replace(/\s+/g, ' '))}
+              placeholder="e.g. Amoxicillin" placeholderTextColor={colors.textSecondary}
+              maxLength={100}
+            />
+          </View>
+          <View style={{ marginBottom: 14 }}>
+            <Text style={[styles.label, { color: colors.textSecondary, fontSize: fonts.sm }]}>Type of Medication</Text>
+            <TextInput
+              style={[styles.input, { backgroundColor: colors.surface, color: colors.textPrimary, borderColor: colors.border, fontSize: fonts.base }]}
+              value={medicationType}
+              onChangeText={t => setMedicationType(t.replace(/\s+/g, ' '))}
+              placeholder="e.g. Pill, Injection, etc..." placeholderTextColor={colors.textSecondary}
+              maxLength={50}
+            />
+          </View>
+          <Text style={[styles.label, { color: colors.textSecondary, fontSize: fonts.sm }]}>Strength</Text>
+          <View style={styles.row}>
+            <View style={{ flex: 1 }}>
+              <TextInput
+                style={[styles.input, { backgroundColor: colors.surface, color: colors.textPrimary, borderColor: colors.border, fontSize: fonts.base }]}
+                value={milligramStrength}
+                onChangeText={t => setMilligramStrength(t.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1'))}
+                placeholder="e.g. 500" placeholderTextColor={colors.textSecondary}
+                keyboardType="numeric" maxLength={8}
+              />
+            </View>
+            <TouchableOpacity
+              style={{ width: 100, borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 12, backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
+              onPress={() => setStrengthUnit(strengthUnit === 'mg' ? 'custom' : 'mg')}
+            >
+              <Text style={{ color: colors.textPrimary, fontSize: fonts.base }}>{strengthUnit === 'custom' ? (customUnit || 'Unit') : 'mg'}</Text>
+              <Ionicons name="chevron-down" size={14} color={colors.textSecondary} />
+            </TouchableOpacity>
+          </View>
+          {strengthUnit === 'custom' && (
+            <View style={{ marginTop: 8 }}>
+              <TextInput
+                style={[styles.input, { backgroundColor: colors.surface, color: colors.textPrimary, borderColor: colors.border, fontSize: fonts.base }]}
+                value={customUnit}
+                onChangeText={t => setCustomUnit(t)}
+                placeholder="e.g. mL" placeholderTextColor={colors.textSecondary}
+                maxLength={10}
+              />
+            </View>
+          )}
         </View>
 
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: colors.textPrimary, fontSize: fonts.xl }]}>Stock</Text>
           <View style={styles.row}>
-            <View style={{ flex: 1 }}>{field('Units per Box', pillsPerBox, setPillsPerBox, { numeric: true, integer: true, placeholder: 'e.g. 30' })}</View>
-            <View style={{ flex: 1 }}>{field('Boxes', boxCount, setBoxCount, { numeric: true, integer: true, placeholder: 'e.g. 2' })}</View>
+            <View style={{ flex: 1 }}>{field('Units per Box', pillsPerBox, setPillsPerBox, { numeric: true, integer: true, placeholder: 'e.g. 30', maxLength: 4 })}</View>
+            <View style={{ flex: 1 }}>{field('Boxes', boxCount, setBoxCount, { numeric: true, integer: true, placeholder: 'e.g. 2', maxLength: 4 })}</View>
           </View>
           {field('Extra Loose Units', extraPills, setExtraPills, { numeric: true, integer: true, placeholder: 'e.g. 5' })}
-          {field('Low Stock Threshold (days)', lowStockThresholdDays, setLowStockThresholdDays, { numeric: true, integer: true, placeholder: 'e.g. 30' })}
+          {field('Low Stock Threshold (days)', lowStockThresholdDays, setLowStockThresholdDays, { numeric: true, integer: true, placeholder: 'e.g. 30', maxLength: 3, clampMin: 1, clampMax: 365 })}
         </View>
 
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: colors.textPrimary, fontSize: fonts.xl }]}>Dosage</Text>
-          {field('Dosage', dailyDosage, setDailyDosage, { numeric: true, placeholder: 'e.g. 2' })}
+          {field('Dosage', dailyDosage, setDailyDosage, { numeric: true, placeholder: 'e.g. 2', maxLength: 4 })}
+          <Text style={[styles.label, { color: colors.textSecondary, fontSize: fonts.sm }]}>Break Pill</Text>
           <View style={{ paddingHorizontal: 4, marginBottom: 14 }}>
             <Slider
               style={{ width: '100%', height: 40 }}
@@ -195,6 +267,7 @@ export default function EditMedicationScreen({ route, navigation }: Props) {
                     onChangeText={t => setIntervalValue(t.replace(/\D/g, ''))}
                     placeholder="1" placeholderTextColor={colors.textSecondary}
                     keyboardType="numeric"
+                    maxLength={3}
                   />
                 </View>
                 <TouchableOpacity

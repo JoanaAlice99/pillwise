@@ -60,6 +60,8 @@ async function getDB(): Promise<SQLite.SQLiteDatabase> {
   try { await db.execAsync(`ALTER TABLE medications ADD COLUMN periodStart TEXT DEFAULT ''`); } catch {}
   try { await db.execAsync(`ALTER TABLE userProfile DROP COLUMN sex`); } catch {}
   try { await db.execAsync(`ALTER TABLE userProfile DROP COLUMN pronouns`); } catch {}
+  try { await db.execAsync(`ALTER TABLE medications ADD COLUMN strengthUnit TEXT DEFAULT 'mg'`); } catch {}
+  try { await db.execAsync(`ALTER TABLE medications ADD COLUMN medicationType TEXT DEFAULT ''`); } catch {}
   return db;
 }
 
@@ -88,8 +90,8 @@ export async function saveMedication(med: Medication): Promise<void> {
     extraPills %= med.pillsPerBox;
   }
   await d.execAsync(
-    `INSERT OR REPLACE INTO medications (id, name, milligramStrength, pillsPerBox, boxCount, extraPills, dailyDosage, dosageIntervalDays, lowStockThresholdDays, notes, createdAt, updatedAt, periodStart) VALUES (` +
-    `${v(med.id)}, ${esc(med.name)}, ${v(med.milligramStrength)}, ${v(med.pillsPerBox)}, ${v(boxCount)}, ${v(extraPills)}, ` +
+    `INSERT OR REPLACE INTO medications (id, name, medicationType, milligramStrength, strengthUnit, pillsPerBox, boxCount, extraPills, dailyDosage, dosageIntervalDays, lowStockThresholdDays, notes, createdAt, updatedAt, periodStart) VALUES (` +
+    `${v(med.id)}, ${esc(med.name)}, ${esc(med.medicationType || '')}, ${v(med.milligramStrength)}, ${esc(med.strengthUnit || 'mg')}, ${v(med.pillsPerBox)}, ${v(boxCount)}, ${v(extraPills)}, ` +
     `${v(med.dailyDosage)}, ${v(med.dosageIntervalDays)}, ${v(med.lowStockThresholdDays)}, ${esc(med.notes)}, ${esc(med.createdAt)}, ${esc(now)}, ${esc(med.periodStart || '')})`
   );
 }
@@ -257,11 +259,13 @@ export async function importMedications(medications: any[]): Promise<void> {
   await d.execAsync('DELETE FROM medications');
   for (const m of medications) {
     await d.runAsync(
-      `INSERT INTO medications (id, name, milligramStrength, pillsPerBox, boxCount, extraPills, dailyDosage, dosageIntervalDays, lowStockThresholdDays, notes, createdAt, updatedAt, periodStart) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO medications (id, name, medicationType, milligramStrength, strengthUnit, pillsPerBox, boxCount, extraPills, dailyDosage, dosageIntervalDays, lowStockThresholdDays, notes, createdAt, updatedAt, periodStart) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         m.id ?? Date.now(),
         m.name || '',
+        m.medicationType || '',
         m.milligramStrength || 0,
+        m.strengthUnit || 'mg',
         m.pillsPerBox || 0,
         m.boxCount || 0,
         m.extraPills ?? 0,

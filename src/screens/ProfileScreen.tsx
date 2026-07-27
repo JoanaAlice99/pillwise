@@ -8,6 +8,7 @@ import * as Sharing from 'expo-sharing';
 import { useTheme } from '../utils/theme';
 import { useAlert } from '../utils/alertContext';
 import { getUserProfile, saveUserProfile, getAllMedications } from '../utils/database';
+import { formatInterval } from '../utils/calculations';
 import DateTimePicker from '@react-native-community/datetimepicker';
 
 interface ProfileForm {
@@ -77,8 +78,8 @@ export default function ProfileScreen({ route }: ProfileScreenProps) {
         return `
         <tr>
           <td>${escHtml(m.name)}</td>
-          <td>${m.milligramStrength > 0 ? `${m.milligramStrength} mg` : '—'}</td>
-          <td>${m.dailyDosage}x ${m.dosageIntervalDays > 1 ? ` every ${m.dosageIntervalDays} days` : '/day'}</td>
+          <td>${m.milligramStrength > 0 ? `${m.milligramStrength} ${m.strengthUnit || 'mg'}` : '—'}</td>
+          <td>${m.dailyDosage}x ${formatInterval(m.dosageIntervalDays)}</td>
           <td>${m.totalPills}</td>
 
           <td>${depDateStr}</td>

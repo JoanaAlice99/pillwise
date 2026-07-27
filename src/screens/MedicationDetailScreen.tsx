@@ -8,6 +8,7 @@ import { useTheme } from '../utils/theme';
 import { useAlert } from '../utils/alertContext';
 import { getMedication, getDoseCountSince, getTotalPillsTaken, getRecentDosesSince, purgeOldDoseLogs, deleteDoseLog, logDose, deleteMedication, saveMedication, getLastDoseTimestamp } from '../utils/database';
 import { DateFormatter } from '../utils/dateFormatter';
+import { formatInterval } from '../utils/calculations';
 import { Medication } from '../models/Medication';
 import StockBar from '../components/StockBar';
 
@@ -200,7 +201,7 @@ export default function MedicationDetailScreen({ route, navigation }: Props) {
           </View>
           <View style={{ flex: 1 }}>
             <Text style={[styles.medName, { color: colors.textPrimary, fontSize: fonts['3xl'] }]}>{med.name}</Text>
-            <Text style={[styles.medStrength, { color: colors.textSecondary, fontSize: fonts.base }]}>{med.milligramStrength}mg</Text>
+            <Text style={[styles.medStrength, { color: colors.textSecondary, fontSize: fonts.base }]}>{med.milligramStrength}{med.strengthUnit || 'mg'} {med.medicationType}</Text>
           </View>
         </View>
 
@@ -229,7 +230,7 @@ export default function MedicationDetailScreen({ route, navigation }: Props) {
         </View>
         <View style={styles.detailRow}>
           <Text style={[styles.detailLabel, { color: colors.textSecondary, fontSize: fonts.base }]}>Daily Dosage</Text>
-          <Text style={[styles.detailValue, { color: colors.textPrimary, fontSize: fonts.base }]}>{med.dailyDosage} unit{med.dailyDosage !== 1 ? 's' : ''}{med.dosageIntervalDays > 1 ? ` every ${med.dosageIntervalDays} days` : '/day'}</Text>
+          <Text style={[styles.detailValue, { color: colors.textPrimary, fontSize: fonts.base }]}>{med.dailyDosage} unit{med.dailyDosage !== 1 ? 's' : ''} {formatInterval(med.dosageIntervalDays)}</Text>
         </View>
         <View style={styles.detailRow}>
           <Text style={[styles.detailLabel, { color: colors.textSecondary, fontSize: fonts.base }]}>Supply Left</Text>
