@@ -2,8 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { View, Text, ScrollView, TextInput, TouchableOpacity, StyleSheet, KeyboardAvoidingView, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Print from 'expo-print';
-import { StorageAccessFramework, readAsStringAsync } from 'expo-file-system/legacy';
-import { Asset } from 'expo-asset';
+import { StorageAccessFramework } from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { useTheme } from '../utils/theme';
 import { useAlert } from '../utils/alertContext';
@@ -59,10 +58,6 @@ export default function ProfileScreen({ route }: ProfileScreenProps) {
 
   const handleGenerateReport = async () => {
     try {
-      const logoAsset = Asset.fromModule(require('../../assets/favicon.png'));
-      await logoAsset.downloadAsync();
-      const logoBase64 = await readAsStringAsync(logoAsset.localUri, { encoding: 'base64' });
-      let logoHtml = `<img src="data:image/png;base64,${logoBase64}" width="42" height="42" style="border-radius: 10px;" alt="PillWise" />`;
       const meds = await getAllMedications();
       const name = [p.firstName, p.secondName, p.lastName].filter(Boolean).join(' ') || 'Not provided';
       const birthdate = p.birthdate
@@ -118,7 +113,6 @@ export default function ProfileScreen({ route }: ProfileScreenProps) {
 </head>
 <body>
   <div class="logo-row">
-    ${logoHtml}
     <div class="logo-text">
       <h1>Medication Report</h1>
       <div class="logo-sub">PillWise</div>
@@ -148,15 +142,19 @@ export default function ProfileScreen({ route }: ProfileScreenProps) {
 
       if (Platform.OS === 'android') {
         const permissions = await StorageAccessFramework.requestDirectoryPermissionsAsync();
-        if (!permissions.granted) return;
+        if (!permissions.granted)       return;
         const pdfUri = await StorageAccessFramework.createFileAsync(permissions.directoryUri, `medical_report_${Date.now()}`, 'application/pdf');
         await StorageAccessFramework.writeAsStringAsync(pdfUri, base64, { encoding: 'base64' });
-        showAlert({ title: 'Report Saved', message: 'Medical report saved successfully.' });
+        showAlert({ title: 'Report Saved', message: 'Medication report saved successfully.' });
       } else {
         await Sharing.shareAsync(uri, { mimeType: 'application/pdf' });
       }
-    } catch {
-      showAlert({ title: 'Error', message: 'Could not generate report.' });
+    } catch (e) {
+      showAlert({
+        title: 'Error',
+        message: 'Could not generate report.',
+        errorDetail: e instanceof Error ? e.message : String(e),
+      });
     }
   };
 

@@ -11,6 +11,7 @@ interface AlertOptions {
   title: string;
   message?: string;
   buttons?: AlertButton[];
+  errorDetail?: string;
 }
 
 interface AlertContextValue {
