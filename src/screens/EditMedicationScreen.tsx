@@ -31,6 +31,7 @@ export default function EditMedicationScreen({ route, navigation }: Props) {
   const [boxCount, setBoxCount] = useState('');
   const [extraPills, setExtraPills] = useState('0');
   const [dailyDosage, setDailyDosage] = useState('');
+  const [dosesPerInterval, setDosesPerInterval] = useState('1');
   const [intervalValue, setIntervalValue] = useState('1');
   const [intervalUnit, setIntervalUnit] = useState<'hour' | 'day' | 'week' | 'month' | 'year'>('day');
   const [intervalPreset, setIntervalPreset] = useState<'daily' | 'weekly' | 'monthly' | 'yearly' | 'custom'>('daily');
@@ -55,7 +56,8 @@ export default function EditMedicationScreen({ route, navigation }: Props) {
       setPillsPerBox(String(med.pillsPerBox || ''));
       setBoxCount(String(med.boxCount || ''));
       setExtraPills(String(med.extraPills || '0'));
-      setDailyDosage(String(med.dailyDosage || ''));
+      setDailyDosage(String(med.dailyDosage / med.intakesPerInterval));
+      setDosesPerInterval(String(med.dosesPerInterval || '1'));
       setLowStockThresholdDays(String(med.lowStockThresholdDays || '30'));
       setNotes(med.notes || '');
       setPeriodStart(med.periodStart);
@@ -82,7 +84,7 @@ export default function EditMedicationScreen({ route, navigation }: Props) {
     }
     const pillBox = parseInt(pillsPerBox, 10) || 0;
     const boxCnt = parseInt(boxCount, 10) || 0;
-    const loose = parseInt(extraPills, 10) || 0;
+    const loose = parseFloat(extraPills) || 0;
     if (boxCnt > 0 && pillBox === 0) {
       showAlert({ title: 'Required', message: 'Units per Box is required when Boxes is greater than 0.' });
       return;
@@ -101,7 +103,8 @@ export default function EditMedicationScreen({ route, navigation }: Props) {
       pillsPerBox: pillBox,
       boxCount: boxCnt,
       extraPills: loose,
-      dailyDosage: parseFloat(dailyDosage) || 1,
+      dailyDosage: (parseFloat(dailyDosage) || 1) * Math.max(1, parseInt(dosesPerInterval, 10) || 1),
+      dosesPerInterval: Math.max(1, parseInt(dosesPerInterval, 10) || 1),
       dosageIntervalDays: intervalPreset === 'daily' ? 1 : intervalPreset === 'weekly' ? 7 : intervalPreset === 'monthly' ? 30 : intervalPreset === 'yearly' ? 365 : (parseInt(intervalValue, 10) || 1) * UNIT_MULTIPLIER[intervalUnit],
       lowStockThresholdDays: Math.min(365, Math.max(1, parseInt(lowStockThresholdDays, 10) || 30)),
       notes: notes.trim().replace(/\s+/g, ' ').replace(/\n{3,}/g, '\n\n'),
@@ -207,31 +210,38 @@ export default function EditMedicationScreen({ route, navigation }: Props) {
             <View style={{ flex: 1 }}>{field('Units per Box', pillsPerBox, setPillsPerBox, { numeric: true, integer: true, placeholder: 'e.g. 30', maxLength: 4 })}</View>
             <View style={{ flex: 1 }}>{field('Boxes', boxCount, setBoxCount, { numeric: true, integer: true, placeholder: 'e.g. 2', maxLength: 4 })}</View>
           </View>
-          {field('Extra Loose Units', extraPills, setExtraPills, { numeric: true, integer: true, placeholder: 'e.g. 5' })}
+          {field('Extra Loose Units', extraPills, setExtraPills, { numeric: true, placeholder: 'e.g. 5' })}
           {field('Low Stock Threshold (days)', lowStockThresholdDays, setLowStockThresholdDays, { numeric: true, integer: true, placeholder: 'e.g. 30', maxLength: 3, clampMin: 1, clampMax: 365 })}
         </View>
 
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: colors.textPrimary, fontSize: fonts.xl }]}>Dosage</Text>
-          {field('Dosage', dailyDosage, setDailyDosage, { numeric: true, placeholder: 'e.g. 2', maxLength: 4 })}
-          <Text style={[styles.label, { color: colors.textSecondary, fontSize: fonts.sm }]}>Break Pill</Text>
+          <Text style={[styles.label, { color: colors.textSecondary, fontSize: fonts.sm }]}>Unit</Text>
           <View style={{ paddingHorizontal: 4, marginBottom: 14 }}>
             <Slider
               style={{ width: '100%', height: 40 }}
-              minimumValue={0}
-              maximumValue={0.75}
-              step={0.25}
-              value={(() => { const v = parseFloat(dailyDosage) || 0; return Math.round((v - Math.floor(v)) / 0.25) * 0.25; })()}
-              onValueChange={v => setDailyDosage(String(Math.floor(parseFloat(dailyDosage) || 0) + v))}
+              minimumValue={0.01}
+              maximumValue={1}
+              step={0.01}
+              value={Math.min(Math.max(parseFloat(dailyDosage) || 1, 0.01), 1)}
+              onValueChange={v => setDailyDosage(String(Math.round(v * 100) / 100))}
               minimumTrackTintColor={colors.primary}
               maximumTrackTintColor={colors.border}
               thumbTintColor={colors.primary}
             />
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 2 }}>
-              <Text style={{ fontSize: fonts.xs, color: colors.textSecondary }}>0</Text>
-              <Text style={{ fontSize: fonts.xs, color: colors.textSecondary }}>0.75</Text>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 2, marginTop: 2 }}>
+              <Text style={{ fontSize: fonts.xs, color: colors.textSecondary }}>0.01</Text>
+              <Text style={{ fontSize: fonts.sm, color: colors.textPrimary, fontWeight: '500' }}>{Math.min(Math.max(parseFloat(dailyDosage) || 1, 0.01), 1)}</Text>
+              <Text style={{ fontSize: fonts.xs, color: colors.textSecondary }}>1</Text>
             </View>
           </View>
+          <Text style={{ color: colors.textSecondary, fontSize: fonts.xs, marginTop: -6, marginBottom: 14, marginHorizontal: 6 }}>
+            How much of an unit will you take?
+          </Text>
+          {field('Doses per Interval', dosesPerInterval, setDosesPerInterval, { numeric: true, integer: true, clampMin: 1, placeholder: 'e.g. 1', maxLength: 3 })}
+          <Text style={{ color: colors.textSecondary, fontSize: fonts.xs, marginTop: -6, marginBottom: 14, marginHorizontal: 6 }}>
+            How many times will you take your unit?
+          </Text>
           <View style={{ marginBottom: 14 }}>
             <Text style={[styles.label, { color: colors.textSecondary, fontSize: fonts.sm }]}>Frequency</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>

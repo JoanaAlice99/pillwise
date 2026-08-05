@@ -54,14 +54,16 @@ export default function MedicationDetailScreen({ route, navigation }: Props) {
     const ps = med.periodStart;
     const ref = ps || med.createdAt;
     const count = ref ? await getDoseCountSince(id, ref) : 0;
+    const intakesPer = med.intakesPerInterval;
+    const perIntake = med.perIntakeDosage;
     const elapsed = Date.now() - new Date(ref).getTime();
     const intervalMs = med.dosageIntervalDays * 86400000;
     const fullIntervals = Math.max(0, Math.floor(elapsed / intervalMs));
-    const expected = fullIntervals * med.dailyDosage;
+    const expected = fullIntervals * intakesPer;
     const overdue = Math.max(0, expected - count);
-    const periodEndedCheck = ps ? Date.now() >= new Date(ps).getTime() + med.dosageIntervalDays * 86400000 : true;
-    const extraDoses = Math.max(0, count - expected);
-    const doneState = periodEndedCheck ? extraDoses >= med.dailyDosage : count >= med.dailyDosage;
+    const periodEndedCheck = ps ? Date.now() >= new Date(ps).getTime() + intervalMs : true;
+    const extraIntakes = Math.max(0, count - expected);
+    const doneState = periodEndedCheck ? extraIntakes >= intakesPer : count >= intakesPer;
 
     if (doneState) {
       showAlert({
@@ -81,7 +83,7 @@ export default function MedicationDetailScreen({ route, navigation }: Props) {
     if (overdue > 0) {
       showAlert({
         title: 'Overdue',
-        message: `You have ${overdue} pill${overdue > 1 ? 's' : ''} overdue from last period.\n\nDo not take a double dose to make up for last day(s). Skip and take today's scheduled dose normally, and contact your doctor or pharmacist for safe guidance.`,
+        message: `You have ${overdue} dose${overdue > 1 ? 's' : ''} overdue from last period.\n\nDo not take a double dose to make up for last day(s). Skip and take today's scheduled dose normally, and contact your doctor or pharmacist for safe guidance.`,
         buttons: [
           { text: 'Skip', style: 'cancel', onPress: async () => {
             await saveMedication(new Medication({ ...med, periodStart: new Date().toISOString() }));
@@ -92,10 +94,11 @@ export default function MedicationDetailScreen({ route, navigation }: Props) {
       return;
     }
 
-    let e = med.extraPills - 1;
+    let e = med.extraPills - perIntake;
     let b = med.boxCount;
-    if (e < 0 && b > 0) { b--; e = med.pillsPerBox - 1; }
+    if (e < 0 && b > 0) { b--; e = med.pillsPerBox - perIntake; }
     if (e < 0) e = 0;
+    e = Math.round(e * 1e4) / 1e4;
     const newPs = !ps ? new Date().toISOString() : ps;
     await saveMedication(new Medication({ ...med, boxCount: b, extraPills: e, periodStart: newPs }));
     await logDose(id);
@@ -108,7 +111,7 @@ export default function MedicationDetailScreen({ route, navigation }: Props) {
       { text: 'Remove', style: 'destructive', onPress: async () => {
         await deleteDoseLog(logId);
         if (med) {
-          await saveMedication(new Medication({ ...med, extraPills: med.extraPills + 1 }));
+          await saveMedication(new Medication({ ...med, extraPills: med.extraPills + med.perIntakeDosage }));
         }
         load();
       } },
@@ -179,12 +182,12 @@ export default function MedicationDetailScreen({ route, navigation }: Props) {
   const ref = ps || med.createdAt;
   const elapsed = Date.now() - new Date(ref).getTime();
   const fullIntervals = Math.max(0, Math.floor(elapsed / (med.dosageIntervalDays * 86400000)));
-  const expected = fullIntervals * med.dailyDosage;
+  const expected = fullIntervals * med.intakesPerInterval;
   const overdueCount = Math.max(0, expected - todayTaken);
   const periodEnded = ps ? Date.now() >= new Date(ps).getTime() + med.dosageIntervalDays * 86400000 : true;
-  const extraDoses = Math.max(0, todayTaken - expected);
-  const done = periodEnded ? extraDoses >= med.dailyDosage : todayTaken >= med.dailyDosage;
-  const remaining = done ? 0 : (periodEnded ? Math.max(0, med.dailyDosage - extraDoses) : med.dailyDosage - todayTaken);
+  const extraIntakes = Math.max(0, todayTaken - expected);
+  const done = periodEnded ? extraIntakes >= med.intakesPerInterval : todayTaken >= med.intakesPerInterval;
+  const remaining = done ? 0 : Math.round(Math.max(0, med.dailyDosage - extraIntakes * med.perIntakeDosage) * 100) / 100;
   const canTake = effPills > 0 && !done;
   const dateOpts: Intl.DateTimeFormatOptions = med.dosageIntervalDays >= 365 ? { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' } : { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' };
   const nextDoseText = ended ? '' : canTake ? 'Now' : (() => {
@@ -231,6 +234,10 @@ export default function MedicationDetailScreen({ route, navigation }: Props) {
         <View style={styles.detailRow}>
           <Text style={[styles.detailLabel, { color: colors.textSecondary, fontSize: fonts.base }]}>Daily Dosage</Text>
           <Text style={[styles.detailValue, { color: colors.textPrimary, fontSize: fonts.base }]}>{med.dailyDosage} unit{med.dailyDosage !== 1 ? 's' : ''} {formatInterval(med.dosageIntervalDays)}</Text>
+        </View>
+        <View style={styles.detailRow}>
+          <Text style={[styles.detailLabel, { color: colors.textSecondary, fontSize: fonts.base }]}>Doses per Interval</Text>
+          <Text style={[styles.detailValue, { color: colors.textPrimary, fontSize: fonts.base }]}>{med.intakesPerInterval} × {med.perIntakeDosage} unit{med.perIntakeDosage !== 1 ? 's' : ''} each</Text>
         </View>
         <View style={styles.detailRow}>
           <Text style={[styles.detailLabel, { color: colors.textSecondary, fontSize: fonts.base }]}>Supply Left</Text>
@@ -288,7 +295,7 @@ export default function MedicationDetailScreen({ route, navigation }: Props) {
       <View style={[styles.card, { backgroundColor: colors.surface }]}>
         <View style={styles.logHeader}>
           <Text style={[styles.sectionTitle, { color: colors.textPrimary, fontSize: fonts.xl }]}>Dose History</Text>
-          <Text style={[styles.logCount, { color: colors.textSecondary, fontSize: fonts.sm }]}>{periodEnded ? 'Last period' : 'This period'}: {todayTaken}/{med.dailyDosage} taken</Text>
+          <Text style={[styles.logCount, { color: colors.textSecondary, fontSize: fonts.sm }]}>{periodEnded ? 'Last period' : 'This period'}: {todayTaken}/{med.intakesPerInterval} taken</Text>
         </View>
         {doseLogs.length === 0 ? (
           <Text style={{ color: colors.textSecondary, fontSize: fonts.base, fontStyle: 'italic' }}>No doses logged yet.</Text>

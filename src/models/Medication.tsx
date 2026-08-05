@@ -9,6 +9,7 @@ interface MedicationData {
   extraPills?: number;
   dailyDosage?: number;
   dosageIntervalDays?: number;
+  dosesPerInterval?: number;
   lowStockThresholdDays?: number;
   notes?: string;
   createdAt?: string;
@@ -27,6 +28,7 @@ export class Medication {
   extraPills: number;
   dailyDosage: number;
   dosageIntervalDays: number;
+  dosesPerInterval: number;
   lowStockThresholdDays: number;
   notes: string;
   createdAt: string;
@@ -44,6 +46,7 @@ export class Medication {
     this.extraPills = data.extraPills || 0;
     this.dailyDosage = data.dailyDosage || 0;
     this.dosageIntervalDays = data.dosageIntervalDays || 1;
+    this.dosesPerInterval = data.dosesPerInterval || 1;
     this.lowStockThresholdDays = data.lowStockThresholdDays || 30;
     this.notes = data.notes || '';
     this.createdAt = data.createdAt || new Date().toISOString();
@@ -53,6 +56,15 @@ export class Medication {
 
   get effectiveDailyDosage(): number {
     return this.dailyDosage / Math.max(this.dosageIntervalDays, 1);
+  }
+
+  get intakesPerInterval(): number {
+    return Math.max(Math.round(this.dosesPerInterval), 1);
+  }
+
+  get perIntakeDosage(): number {
+    const n = this.intakesPerInterval;
+    return this.dailyDosage > 0 ? this.dailyDosage / n : 0;
   }
 
   get totalPills(): number {

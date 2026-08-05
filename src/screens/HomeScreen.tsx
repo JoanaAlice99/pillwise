@@ -66,14 +66,16 @@ export default function HomeScreen() {
     const ps = med.periodStart;
     const ref = ps || med.createdAt;
     const count = ref ? await getDoseCountSince(id, ref) : 0;
+    const intakesPer = med.intakesPerInterval;
+    const perIntake = med.perIntakeDosage;
     const intervalMs = med.dosageIntervalDays * 86400000;
     const elapsed = Date.now() - new Date(ref).getTime();
     const fullIntervals = Math.max(0, Math.floor(elapsed / intervalMs));
-    const expected = fullIntervals * med.dailyDosage;
+    const expected = fullIntervals * intakesPer;
     const overdue = Math.max(0, expected - count);
-    const periodEndedCheck = ps ? Date.now() >= new Date(ps).getTime() + med.dosageIntervalDays * 86400000 : true;
-    const extraDoses = Math.max(0, count - expected);
-    const doneState = periodEndedCheck ? extraDoses >= med.dailyDosage : count >= med.dailyDosage;
+    const periodEndedCheck = ps ? Date.now() >= new Date(ps).getTime() + intervalMs : true;
+    const extraIntakes = Math.max(0, count - expected);
+    const doneState = periodEndedCheck ? extraIntakes >= intakesPer : count >= intakesPer;
 
     if (doneState) {
       showAlert({
@@ -84,7 +86,7 @@ export default function HomeScreen() {
           { text: 'Reset', onPress: async () => {
             await saveMedication(new Medication({ ...med, periodStart: new Date().toISOString() }));
             loadData();
-          }},
+           }},
         ],
       });
       return;
@@ -93,21 +95,22 @@ export default function HomeScreen() {
     if (overdue > 0) {
       showAlert({
         title: 'Overdue',
-        message: `You have ${overdue} pill${overdue > 1 ? 's' : ''} overdue from last period.\n\nDo not take a double dose to make up for last day(s). Skip and take today's scheduled dose normally, and contact your doctor or pharmacist for safe guidance.`,
+        message: `You have ${overdue} dose${overdue > 1 ? 's' : ''} overdue from last period.\n\nDo not take a double dose to make up for last day(s). Skip and take today's scheduled dose normally, and contact your doctor or pharmacist for safe guidance.`,
         buttons: [
           { text: 'Skip', style: 'cancel', onPress: async () => {
             await saveMedication(new Medication({ ...med, periodStart: new Date().toISOString() }));
             loadData();
-          }},
+           }},
         ],
       });
       return;
     }
 
-    let e = med.extraPills - 1;
+    let e = med.extraPills - perIntake;
     let b = med.boxCount;
-    if (e < 0 && b > 0) { b--; e = med.pillsPerBox - 1; }
+    if (e < 0 && b > 0) { b--; e = med.pillsPerBox - perIntake; }
     if (e < 0) e = 0;
+    e = Math.round(e * 1e4) / 1e4;
     const newPs = !ps ? new Date().toISOString() : ps;
     await saveMedication(new Medication({ ...med, boxCount: b, extraPills: e, periodStart: newPs }));
     await logDose(id);
@@ -137,7 +140,7 @@ export default function HomeScreen() {
       case 'instock': return effPills > 0;
       case 'low': return effLow && effPills > 0;
       case 'out': return effPills <= 0;
-      case 'pending': return taken < m.dailyDosage && effPills > 0;
+      case 'pending': return taken < m.intakesPerInterval && effPills > 0;
       default: return true;
     }
   });

@@ -35,6 +35,7 @@ async function getDB(): Promise<SQLite.SQLiteDatabase> {
       extraPills INTEGER DEFAULT 0,
       dailyDosage REAL,
       dosageIntervalDays INTEGER DEFAULT 1,
+      dosesPerInterval INTEGER DEFAULT 1,
       lowStockThresholdDays INTEGER DEFAULT 30,
       notes TEXT,
       createdAt TEXT,
@@ -62,6 +63,7 @@ async function getDB(): Promise<SQLite.SQLiteDatabase> {
   try { await db.execAsync(`ALTER TABLE userProfile DROP COLUMN pronouns`); } catch {}
   try { await db.execAsync(`ALTER TABLE medications ADD COLUMN strengthUnit TEXT DEFAULT 'mg'`); } catch {}
   try { await db.execAsync(`ALTER TABLE medications ADD COLUMN medicationType TEXT DEFAULT ''`); } catch {}
+  try { await db.execAsync(`ALTER TABLE medications ADD COLUMN dosesPerInterval INTEGER DEFAULT 1`); } catch {}
   return db;
 }
 
@@ -90,9 +92,9 @@ export async function saveMedication(med: Medication): Promise<void> {
     extraPills %= med.pillsPerBox;
   }
   await d.execAsync(
-    `INSERT OR REPLACE INTO medications (id, name, medicationType, milligramStrength, strengthUnit, pillsPerBox, boxCount, extraPills, dailyDosage, dosageIntervalDays, lowStockThresholdDays, notes, createdAt, updatedAt, periodStart) VALUES (` +
+    `INSERT OR REPLACE INTO medications (id, name, medicationType, milligramStrength, strengthUnit, pillsPerBox, boxCount, extraPills, dailyDosage, dosageIntervalDays, dosesPerInterval, lowStockThresholdDays, notes, createdAt, updatedAt, periodStart) VALUES (` +
     `${v(med.id)}, ${esc(med.name)}, ${esc(med.medicationType || '')}, ${v(med.milligramStrength)}, ${esc(med.strengthUnit || 'mg')}, ${v(med.pillsPerBox)}, ${v(boxCount)}, ${v(extraPills)}, ` +
-    `${v(med.dailyDosage)}, ${v(med.dosageIntervalDays)}, ${v(med.lowStockThresholdDays)}, ${esc(med.notes)}, ${esc(med.createdAt)}, ${esc(now)}, ${esc(med.periodStart || '')})`
+    `${v(med.dailyDosage)}, ${v(med.dosageIntervalDays)}, ${v(med.dosesPerInterval)}, ${v(med.lowStockThresholdDays)}, ${esc(med.notes)}, ${esc(med.createdAt)}, ${esc(now)}, ${esc(med.periodStart || '')})`
   );
 }
 
@@ -233,7 +235,7 @@ export async function exportAllMedications(): Promise<string> {
   const d = await getDB();
   const rows = await d.getAllAsync<any>('SELECT * FROM medications ORDER BY id');
   return JSON.stringify({
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     medications: rows.map(r => ({
       id: r.id,
@@ -244,6 +246,7 @@ export async function exportAllMedications(): Promise<string> {
       extraPills: r.extraPills,
       dailyDosage: r.dailyDosage,
       dosageIntervalDays: r.dosageIntervalDays,
+      dosesPerInterval: r.dosesPerInterval,
       lowStockThresholdDays: r.lowStockThresholdDays,
       notes: r.notes,
       createdAt: r.createdAt,
@@ -259,7 +262,7 @@ export async function importMedications(medications: any[]): Promise<void> {
   await d.execAsync('DELETE FROM medications');
   for (const m of medications) {
     await d.runAsync(
-      `INSERT INTO medications (id, name, medicationType, milligramStrength, strengthUnit, pillsPerBox, boxCount, extraPills, dailyDosage, dosageIntervalDays, lowStockThresholdDays, notes, createdAt, updatedAt, periodStart) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO medications (id, name, medicationType, milligramStrength, strengthUnit, pillsPerBox, boxCount, extraPills, dailyDosage, dosageIntervalDays, dosesPerInterval, lowStockThresholdDays, notes, createdAt, updatedAt, periodStart) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         m.id ?? Date.now(),
         m.name || '',
@@ -271,6 +274,7 @@ export async function importMedications(medications: any[]): Promise<void> {
         m.extraPills ?? 0,
         m.dailyDosage || 1,
         m.dosageIntervalDays || 1,
+        m.dosesPerInterval || 1,
         m.lowStockThresholdDays || 30,
         m.notes || '',
         m.createdAt || new Date().toISOString(),

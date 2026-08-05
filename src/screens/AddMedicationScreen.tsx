@@ -24,6 +24,7 @@ interface FormState {
   boxCount: string;
   extraPills: string;
   dailyDosage: string;
+  dosesPerInterval: string;
   intervalValue: string;
   intervalUnit: 'hour' | 'day' | 'week' | 'month' | 'year';
   intervalPreset: 'daily' | 'weekly' | 'monthly' | 'yearly' | 'custom';
@@ -50,7 +51,7 @@ export default function AddMedicationScreen({ route, navigation }: Props) {
   const editId = route.params?.id;
   const [form, setForm] = useState<FormState>({
     name: '', medicationType: '', milligramStrength: '', strengthUnit: 'mg', customUnit: '', pillsPerBox: '', boxCount: '', extraPills: '0',
-    dailyDosage: '', intervalValue: '1', intervalUnit: 'day', intervalPreset: 'daily', lowStockThresholdDays: '30', notes: '',
+    dailyDosage: '', dosesPerInterval: '1', intervalValue: '1', intervalUnit: 'day', intervalPreset: 'daily', lowStockThresholdDays: '30', notes: '',
   });
   const [unitPickerOpen, setUnitPickerOpen] = useState(false);
   const [step, setStep] = useState(0);
@@ -89,7 +90,8 @@ export default function AddMedicationScreen({ route, navigation }: Props) {
         pillsPerBox: String(med.pillsPerBox || ''),
         boxCount: String(med.boxCount || ''),
         extraPills: String(med.extraPills || '0'),
-        dailyDosage: String(med.dailyDosage || ''),
+        dailyDosage: String(med.dailyDosage / med.intakesPerInterval),
+        dosesPerInterval: String(med.dosesPerInterval || '1'),
         intervalValue, intervalUnit, intervalPreset,
         lowStockThresholdDays: String(med.lowStockThresholdDays || '30'),
         notes: med.notes || '',
@@ -120,7 +122,8 @@ export default function AddMedicationScreen({ route, navigation }: Props) {
       pillsPerBox: pillBox,
       boxCount: boxCnt,
       extraPills: loose,
-      dailyDosage: parseFloat(form.dailyDosage) || 1,
+      dailyDosage: (parseFloat(form.dailyDosage) || 1) * Math.max(1, parseInt(form.dosesPerInterval, 10) || 1),
+      dosesPerInterval: Math.max(1, parseInt(form.dosesPerInterval, 10) || 1),
       dosageIntervalDays: form.intervalPreset === 'daily' ? 1 : form.intervalPreset === 'weekly' ? 7 : form.intervalPreset === 'monthly' ? 30 : form.intervalPreset === 'yearly' ? 365 : (parseInt(form.intervalValue, 10) || 1) * UNIT_MULTIPLIER[form.intervalUnit],
       lowStockThresholdDays: Math.min(365, Math.max(1, parseInt(form.lowStockThresholdDays, 10) || 30)),
       notes: form.notes.trim().replace(/\s+/g, ' ').replace(/\n{3,}/g, '\n\n'),
@@ -139,7 +142,7 @@ export default function AddMedicationScreen({ route, navigation }: Props) {
     if (step === 1) {
       const pillBox = parseInt(form.pillsPerBox, 10) || 0;
       const boxCnt = parseInt(form.boxCount, 10) || 0;
-      const loose = parseInt(form.extraPills, 10) || 0;
+      const loose = parseFloat(form.extraPills) || 0;
       if (boxCnt > 0 && pillBox === 0) {
         showAlert({ title: 'Required', message: 'Units per Box is required when Boxes is greater than 0.' });
         return;
@@ -261,7 +264,7 @@ export default function AddMedicationScreen({ route, navigation }: Props) {
               <View style={{ flex: 1 }}>{field('Units per Box', 'pillsPerBox', { numeric: true, integer: true, placeholder: 'e.g. 30', maxLength: 4 })}</View>
               <View style={{ flex: 1 }}>{field('Boxes', 'boxCount', { numeric: true, integer: true, placeholder: 'e.g. 2', maxLength: 4 })}</View>
             </View>
-            {field('Extra Loose Units', 'extraPills', { numeric: true, integer: true, placeholder: 'e.g. 5' })}
+            {field('Extra Loose Units', 'extraPills', { numeric: true, placeholder: 'e.g. 5' })}
             {field('Low Stock Threshold (days)', 'lowStockThresholdDays', { numeric: true, integer: true, placeholder: 'e.g. 30', maxLength: 3, clampMin: 1, clampMax: 365 })}
           </View>
         )}
@@ -269,25 +272,32 @@ export default function AddMedicationScreen({ route, navigation }: Props) {
         {step === 2 && (
           <View style={styles.section}>
             <Text style={[styles.sectionTitle, { color: colors.textPrimary, fontSize: fonts.xl }]}>Dosage</Text>
-            {field('Dosage', 'dailyDosage', { numeric: true, placeholder: 'e.g. 2', maxLength: 4 })}
-            <Text style={[styles.label, { color: colors.textSecondary, fontSize: fonts.sm }]}>Break Pill</Text>
+            <Text style={[styles.label, { color: colors.textSecondary, fontSize: fonts.sm }]}>Unit</Text>
             <View style={{ paddingHorizontal: 4, marginBottom: 14 }}>
               <Slider
                 style={{ width: '100%', height: 40 }}
-                minimumValue={0}
-                maximumValue={0.75}
-                step={0.25}
-                value={(() => { const v = parseFloat(form.dailyDosage) || 0; return Math.round((v - Math.floor(v)) / 0.25) * 0.25; })()}
-                onValueChange={v => setForm(f => ({ ...f, dailyDosage: String(Math.floor(parseFloat(f.dailyDosage) || 0) + v) }))}
+                minimumValue={0.01}
+                maximumValue={1}
+                step={0.01}
+                value={Math.min(Math.max(parseFloat(form.dailyDosage) || 1, 0.01), 1)}
+                onValueChange={v => setForm(f => ({ ...f, dailyDosage: String(Math.round(v * 100) / 100) }))}
                 minimumTrackTintColor={colors.primary}
                 maximumTrackTintColor={colors.border}
                 thumbTintColor={colors.primary}
               />
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 2 }}>
-                <Text style={{ fontSize: fonts.xs, color: colors.textSecondary }}>0</Text>
-                <Text style={{ fontSize: fonts.xs, color: colors.textSecondary }}>0.75</Text>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 2, marginTop: 2 }}>
+                <Text style={{ fontSize: fonts.xs, color: colors.textSecondary }}>0.01</Text>
+                <Text style={{ fontSize: fonts.sm, color: colors.textPrimary, fontWeight: '500' }}>{Math.min(Math.max(parseFloat(form.dailyDosage) || 1, 0.01), 1)}</Text>
+                <Text style={{ fontSize: fonts.xs, color: colors.textSecondary }}>1</Text>
               </View>
             </View>
+            <Text style={{ color: colors.textSecondary, fontSize: fonts.xs, marginTop: -6, marginBottom: 14, marginHorizontal: 6 }}>
+              How much of an unit will you take?
+            </Text>
+            {field('Doses per Interval', 'dosesPerInterval', { numeric: true, integer: true, clampMin: 1, placeholder: 'e.g. 1', maxLength: 3 })}
+            <Text style={{ color: colors.textSecondary, fontSize: fonts.xs, marginTop: -6, marginBottom: 14, marginHorizontal: 6 }}>
+              How many times will you take your unit?
+            </Text>
             <View style={{ marginBottom: 14 }}>
               <Text style={[styles.label, { color: colors.textSecondary, fontSize: fonts.sm }]}>Frequency</Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>

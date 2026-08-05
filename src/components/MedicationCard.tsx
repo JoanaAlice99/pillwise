@@ -45,12 +45,12 @@ export default function MedicationCard({ med, todayTaken, totalTaken, lastDoseTs
   const ref = ps || med.createdAt;
   const elapsed = Date.now() - new Date(ref).getTime();
   const fullIntervals = Math.max(0, Math.floor(elapsed / (med.dosageIntervalDays * 86400000)));
-  const expected = fullIntervals * med.dailyDosage;
+  const expected = fullIntervals * med.intakesPerInterval;
   const overdueCount = Math.max(0, expected - todayTaken);
   const periodEnded = ps ? Date.now() >= new Date(ps).getTime() + med.dosageIntervalDays * 86400000 : true;
-  const extraDoses = Math.max(0, todayTaken - expected);
-  const done = periodEnded ? extraDoses >= med.dailyDosage : todayTaken >= med.dailyDosage;
-  const remaining = done ? 0 : (periodEnded ? Math.max(0, med.dailyDosage - extraDoses) : med.dailyDosage - todayTaken);
+  const extraIntakes = Math.max(0, todayTaken - expected);
+  const done = periodEnded ? extraIntakes >= med.intakesPerInterval : todayTaken >= med.intakesPerInterval;
+  const remaining = done ? 0 : Math.round(Math.max(0, med.dailyDosage - extraIntakes * med.perIntakeDosage) * 100) / 100;
 
   return (
     <TouchableOpacity style={[styles.card, { backgroundColor: colors.surface }]} onPress={onPress} activeOpacity={0.7}>
