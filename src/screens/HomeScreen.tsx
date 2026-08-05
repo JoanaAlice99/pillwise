@@ -16,7 +16,21 @@ type FilterKey = 'all' | 'instock' | 'low' | 'out' | 'pending';
 type RootStackParamList = {
   MedicationDetail: { id: number };
   AddMedication: { id?: number };
-};
+  };
+
+function getDoseState(med: Medication, count: number, now: number = Date.now()) {
+  const intakesPer = med.intakesPerInterval;
+  const intervalMs = med.dosageIntervalDays * 86400000;
+  const ref = med.periodStart || med.createdAt;
+  const elapsed = ref ? now - new Date(ref).getTime() : 0;
+  const fullIntervals = Math.max(0, Math.floor(elapsed / intervalMs));
+  const expected = fullIntervals * intakesPer;
+  const overdue = Math.max(0, expected - count);
+  const periodEndedCheck = med.periodStart ? now >= new Date(med.periodStart).getTime() + intervalMs : true;
+  const extraIntakes = Math.max(0, count - expected);
+  const doneState = periodEndedCheck ? extraIntakes >= intakesPer : count >= intakesPer;
+  return { intakesPer, expected, overdue, extraIntakes, periodEndedCheck, doneState };
+}
 
 export default function HomeScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -63,19 +77,10 @@ export default function HomeScreen() {
     if (!med) return;
     if (med.totalPills <= 0) { showAlert({ title: 'Out of Stock', message: 'No pills left to take.' }); return; }
 
-    const ps = med.periodStart;
-    const ref = ps || med.createdAt;
+    const ref = med.periodStart || med.createdAt;
     const count = ref ? await getDoseCountSince(id, ref) : 0;
-    const intakesPer = med.intakesPerInterval;
     const perIntake = med.perIntakeDosage;
-    const intervalMs = med.dosageIntervalDays * 86400000;
-    const elapsed = Date.now() - new Date(ref).getTime();
-    const fullIntervals = Math.max(0, Math.floor(elapsed / intervalMs));
-    const expected = fullIntervals * intakesPer;
-    const overdue = Math.max(0, expected - count);
-    const periodEndedCheck = ps ? Date.now() >= new Date(ps).getTime() + intervalMs : true;
-    const extraIntakes = Math.max(0, count - expected);
-    const doneState = periodEndedCheck ? extraIntakes >= intakesPer : count >= intakesPer;
+    const { overdue, doneState } = getDoseState(med, count);
 
     if (doneState) {
       showAlert({
@@ -111,7 +116,7 @@ export default function HomeScreen() {
     if (e < 0 && b > 0) { b--; e = med.pillsPerBox - perIntake; }
     if (e < 0) e = 0;
     e = Math.round(e * 1e4) / 1e4;
-    const newPs = !ps ? new Date().toISOString() : ps;
+    const newPs = !med.periodStart ? new Date().toISOString() : med.periodStart;
     await saveMedication(new Medication({ ...med, boxCount: b, extraPills: e, periodStart: newPs }));
     await logDose(id);
     loadData();
@@ -140,7 +145,10 @@ export default function HomeScreen() {
       case 'instock': return effPills > 0;
       case 'low': return effLow && effPills > 0;
       case 'out': return effPills <= 0;
-      case 'pending': return taken < m.intakesPerInterval && effPills > 0;
+      case 'pending': {
+        const st = getDoseState(m, taken);
+        return !st.doneState && effPills > 0;
+      }
       default: return true;
     }
   });
