@@ -14,7 +14,7 @@ interface MedicationData {
   notes?: string;
   createdAt?: string;
   updatedAt?: string;
-  periodStart?: string;
+  periodStart?: string | null;
 }
 
 export class Medication {
@@ -55,7 +55,7 @@ export class Medication {
   }
 
   get effectiveDailyDosage(): number {
-    return this.dailyDosage / Math.max(this.dosageIntervalDays, 1);
+    return this.dailyDosage / Math.max(this.dosageIntervalDays, Number.EPSILON);
   }
 
   get intakesPerInterval(): number {

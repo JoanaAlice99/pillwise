@@ -3,7 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../utils/theme';
 import { DateFormatter } from '../utils/dateFormatter';
 import { Medication } from '../models/Medication';
-import { formatInterval } from '../utils/calculations';
+import { formatInterval, getSupplyInfo } from '../utils/calculations';
 import StockBar from './StockBar';
 
 function getStockColor(pct: number): string {
@@ -35,21 +35,24 @@ export default function MedicationCard({ med, todayTaken, totalTaken, lastDoseTs
   const effDaily = med.effectiveDailyDosage;
   const fullDays = effDaily > 0 ? Math.floor(effPills / effDaily) : effPills;
   const ended = effPills <= 0;
-  const supplyDays = effDaily > 0 && effPills > 0 ? Math.max(0, Math.ceil(effPills / effDaily) - 1) : 0;
-  const supplyText = ended ? 'ended' : supplyDays === 0 && effPills < effDaily ? `${effPills} unit${effPills > 1 ? 's' : ''} left` : supplyDays === 0 ? 'ends today' : DateFormatter.formatSupply(supplyDays);
-  const depletionText = ended ? '' : (() => { const d = new Date(); d.setDate(d.getDate() + supplyDays); return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' as const }); })();
+  const ps = med.periodStart;
+  const intervalMs = med.dosageIntervalDays * 86400000;
+  const ref = ps || med.createdAt;
+  const elapsed = Date.now() - new Date(ref).getTime();
+  const fullIntervals = Math.max(0, Math.floor(elapsed / intervalMs));
+  const expected = fullIntervals * med.intakesPerInterval;
+  const overdueCount = Math.max(0, expected - todayTaken);
+  const periodEnded = ps ? Date.now() >= new Date(ps).getTime() + intervalMs : true;
+  const extraIntakes = Math.max(0, todayTaken - expected);
+  const done = periodEnded ? extraIntakes >= med.intakesPerInterval : todayTaken >= med.intakesPerInterval;
+  const nextTakeTs = ps ? new Date(ps).getTime() + intervalMs : Date.now() + intervalMs;
+  const anchor = done && nextTakeTs > Date.now() ? nextTakeTs : Date.now();
+  const { days, hours, date } = getSupplyInfo(effPills, effDaily, anchor);
+  const supplyText = ended ? 'ended' : effDaily <= 0 ? 'ends today' : hours < 24 ? (hours === 0 ? `${effPills} unit${effPills > 1 ? 's' : ''} left` : `ends in ${hours} hour${hours !== 1 ? 's' : ''}`) : DateFormatter.formatSupply(days);
+  const depletionText = ended ? '' : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' as const });
   const effLow = fullDays <= med.lowStockThresholdDays;
   const pct = med.lowStockThresholdDays > 0 ? Math.min(fullDays / med.lowStockThresholdDays, 1) : 1;
   const color = ended ? '#EF5350' : getStockColor(pct);
-  const ps = med.periodStart;
-  const ref = ps || med.createdAt;
-  const elapsed = Date.now() - new Date(ref).getTime();
-  const fullIntervals = Math.max(0, Math.floor(elapsed / (med.dosageIntervalDays * 86400000)));
-  const expected = fullIntervals * med.intakesPerInterval;
-  const overdueCount = Math.max(0, expected - todayTaken);
-  const periodEnded = ps ? Date.now() >= new Date(ps).getTime() + med.dosageIntervalDays * 86400000 : true;
-  const extraIntakes = Math.max(0, todayTaken - expected);
-  const done = periodEnded ? extraIntakes >= med.intakesPerInterval : todayTaken >= med.intakesPerInterval;
   const remaining = done ? 0 : Math.round(Math.max(0, med.dailyDosage - extraIntakes * med.perIntakeDosage) * 100) / 100;
 
   return (
@@ -101,7 +104,7 @@ export default function MedicationCard({ med, todayTaken, totalTaken, lastDoseTs
         <View style={[styles.chip, effLow && { borderColor: '#FFA726' }]}>
           <Ionicons name="time-outline" size={14} color={effLow ? '#FFA726' : colors.textSecondary} />
           <Text style={[styles.chipText, { color: effLow ? '#FFA726' : colors.textSecondary, fontSize: fonts.xs }]}>
-            {supplyText}{!ended && supplyDays >= 0 ? ` \u00B7 ${depletionText}` : ''}
+            {supplyText}{!ended ? ` \u00B7 ${depletionText}` : ''}
           </Text>
         </View>
       </View>

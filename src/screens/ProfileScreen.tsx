@@ -7,7 +7,7 @@ import * as Sharing from 'expo-sharing';
 import { useTheme } from '../utils/theme';
 import { useAlert } from '../utils/alertContext';
 import { getUserProfile, saveUserProfile, getAllMedications } from '../utils/database';
-import { formatInterval } from '../utils/calculations';
+import { formatInterval, getSupplyInfo } from '../utils/calculations';
 import DateTimePicker from '@react-native-community/datetimepicker';
 
 interface ProfileForm {
@@ -66,9 +66,9 @@ export default function ProfileScreen({ route }: ProfileScreenProps) {
       const today = new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
 
       const medRows = meds.map(m => {
-        const depDays = m.dailyDosage > 0 ? Math.max(0, Math.ceil(m.totalPills / m.dailyDosage) - 1) : 0;
-        const depDate = new Date();
-        depDate.setDate(depDate.getDate() + depDays);
+        const nextTake = m.periodStart ? new Date(new Date(m.periodStart).getTime() + m.dosageIntervalDays * 86400000) : null;
+        const startTime = nextTake && nextTake.getTime() > Date.now() ? nextTake.getTime() : Date.now();
+        const { date: depDate } = getSupplyInfo(m.totalPills, m.effectiveDailyDosage, startTime);
         const depDateStr = m.totalPills <= 0 ? '—' : depDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
         return `
         <tr>
@@ -143,6 +143,7 @@ export default function ProfileScreen({ route }: ProfileScreenProps) {
       if (Platform.OS === 'android') {
         const permissions = await StorageAccessFramework.requestDirectoryPermissionsAsync();
         if (!permissions.granted)       return;
+        if (!base64) { showAlert({ title: 'Error', message: 'Could not generate report.' }); return; }
         const pdfUri = await StorageAccessFramework.createFileAsync(permissions.directoryUri, `medical_report_${Date.now()}`, 'application/pdf');
         await StorageAccessFramework.writeAsStringAsync(pdfUri, base64, { encoding: 'base64' });
         showAlert({ title: 'Report Saved', message: 'Medication report saved successfully.' });

@@ -7,15 +7,13 @@ import { useTheme } from '../utils/theme';
 import { useAlert } from '../utils/alertContext';
 import { getMedication, saveMedication } from '../utils/database';
 import { Medication } from '../models/Medication';
+import { INTERVAL_UNITS, INTERVAL_UNIT_LABELS, IntervalUnit, intervalToDays, daysToInterval } from '../utils/calculations';
 
 type RootStackParamList = {
   EditMedication: { id: number };
 };
 
 type Props = NativeStackScreenProps<RootStackParamList, 'EditMedication'>;
-
-const UNIT_MULTIPLIER = { hour: 1/24, day: 1, week: 7, month: 30, year: 365 };
-const UNIT_LABELS: Record<string, string> = { hour: 'Hour(s)', day: 'Day(s)', week: 'Week(s)', month: 'Month(s)', year: 'Year(s)' };
 
 export default function EditMedicationScreen({ route, navigation }: Props) {
   const { colors, fonts } = useTheme();
@@ -33,7 +31,7 @@ export default function EditMedicationScreen({ route, navigation }: Props) {
   const [dailyDosage, setDailyDosage] = useState('');
   const [dosesPerInterval, setDosesPerInterval] = useState('1');
   const [intervalValue, setIntervalValue] = useState('1');
-  const [intervalUnit, setIntervalUnit] = useState<'hour' | 'day' | 'week' | 'month' | 'year'>('day');
+  const [intervalUnit, setIntervalUnit] = useState<IntervalUnit>('day');
   const [intervalPreset, setIntervalPreset] = useState<'daily' | 'weekly' | 'monthly' | 'yearly' | 'custom'>('daily');
   const [lowStockThresholdDays, setLowStockThresholdDays] = useState('30');
   const [notes, setNotes] = useState('');
@@ -61,18 +59,10 @@ export default function EditMedicationScreen({ route, navigation }: Props) {
       setLowStockThresholdDays(String(med.lowStockThresholdDays || '30'));
       setNotes(med.notes || '');
       setPeriodStart(med.periodStart);
-      const d = med.dosageIntervalDays || 1;
-      if (d === 1) { setIntervalPreset('daily'); }
-      else if (d === 7) { setIntervalPreset('weekly'); setIntervalUnit('week'); }
-      else if (d === 30) { setIntervalPreset('monthly'); setIntervalUnit('month'); }
-      else if (d === 365) { setIntervalPreset('yearly'); setIntervalUnit('year'); }
-      else {
-        setIntervalPreset('custom');
-        if (d >= 365 && d % 365 === 0) { setIntervalValue(String(d / 365)); setIntervalUnit('year'); }
-        else if (d >= 30 && d % 30 === 0) { setIntervalValue(String(d / 30)); setIntervalUnit('month'); }
-        else if (d >= 7 && d % 7 === 0) { setIntervalValue(String(d / 7)); setIntervalUnit('week'); }
-        else { setIntervalValue(String(d)); setIntervalUnit('day'); }
-      }
+      const { value, unit, preset } = daysToInterval(med.dosageIntervalDays);
+      setIntervalValue(String(value));
+      setIntervalUnit(unit);
+      setIntervalPreset(preset);
     }
   };
 
@@ -105,7 +95,7 @@ export default function EditMedicationScreen({ route, navigation }: Props) {
       extraPills: loose,
       dailyDosage: (parseFloat(dailyDosage) || 1) * Math.max(1, parseInt(dosesPerInterval, 10) || 1),
       dosesPerInterval: Math.max(1, parseInt(dosesPerInterval, 10) || 1),
-      dosageIntervalDays: intervalPreset === 'daily' ? 1 : intervalPreset === 'weekly' ? 7 : intervalPreset === 'monthly' ? 30 : intervalPreset === 'yearly' ? 365 : (parseInt(intervalValue, 10) || 1) * UNIT_MULTIPLIER[intervalUnit],
+      dosageIntervalDays: intervalPreset === 'daily' ? 1 : intervalPreset === 'weekly' ? 7 : intervalPreset === 'monthly' ? 30 : intervalPreset === 'yearly' ? 365 : intervalToDays(parseFloat(intervalValue) || 1, intervalUnit),
       lowStockThresholdDays: Math.min(365, Math.max(1, parseInt(lowStockThresholdDays, 10) || 30)),
       notes: notes.trim().replace(/\s+/g, ' ').replace(/\n{3,}/g, '\n\n'),
       periodStart: existing ? existing.periodStart : null,
@@ -274,17 +264,17 @@ export default function EditMedicationScreen({ route, navigation }: Props) {
                   <TextInput
                     style={[styles.input, { backgroundColor: colors.surface, color: colors.textPrimary, borderColor: colors.border, fontSize: fonts.base }]}
                     value={intervalValue}
-                    onChangeText={t => setIntervalValue(t.replace(/\D/g, ''))}
+                    onChangeText={t => setIntervalValue(t.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1'))}
                     placeholder="1" placeholderTextColor={colors.textSecondary}
                     keyboardType="numeric"
-                    maxLength={3}
+                    maxLength={5}
                   />
                 </View>
                 <TouchableOpacity
                   style={{ flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 12, backgroundColor: colors.surface }}
                   onPress={() => setUnitPickerOpen(true)}
                 >
-                  <Text style={{ color: colors.textPrimary, fontSize: fonts.base }}>{UNIT_LABELS[intervalUnit]}</Text>
+                  <Text style={{ color: colors.textPrimary, fontSize: fonts.base }}>{INTERVAL_UNIT_LABELS[intervalUnit]}</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -306,13 +296,13 @@ export default function EditMedicationScreen({ route, navigation }: Props) {
         <TouchableOpacity style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.4)' }} activeOpacity={1} onPress={() => setUnitPickerOpen(false)}>
           <View style={{ backgroundColor: colors.surface, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, paddingBottom: 40 }}>
             <Text style={{ fontWeight: '600', marginBottom: 12, textAlign: 'center', color: colors.textPrimary, fontSize: fonts.xl }}>Select Interval Unit</Text>
-            {(Object.keys(UNIT_MULTIPLIER) as Array<keyof typeof UNIT_MULTIPLIER>).map(u => (
+            {(Object.keys(INTERVAL_UNITS) as Array<keyof typeof INTERVAL_UNITS>).map(u => (
               <TouchableOpacity
                 key={u}
                 style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 14, paddingHorizontal: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, borderRadius: 8 }}
                 onPress={() => { setIntervalUnit(u); setUnitPickerOpen(false); }}
               >
-                <Text style={{ color: colors.textPrimary, fontSize: fonts.base }}>{UNIT_LABELS[u]}</Text>
+                <Text style={{ color: colors.textPrimary, fontSize: fonts.base }}>{INTERVAL_UNIT_LABELS[u]}</Text>
                 {intervalUnit === u && <Ionicons name="checkmark" size={20} color={colors.primary} />}
               </TouchableOpacity>
             ))}

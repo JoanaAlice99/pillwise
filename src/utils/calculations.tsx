@@ -13,7 +13,7 @@ export class StockCalculator {
   }
 
   static effectiveDailyDosage(med: MedicationInfo): number {
-    return med.dailyDosage / Math.max(med.dosageIntervalDays, 1);
+    return med.dailyDosage / Math.max(med.dosageIntervalDays, Number.EPSILON);
   }
 
   static daysOfSupply(med: MedicationInfo): number {
@@ -45,16 +45,54 @@ export class StockCalculator {
   }
 }
 
+export const INTERVAL_UNITS = { hour: 1/24, day: 1, week: 7, month: 30, year: 365 } as const;
+export type IntervalUnit = keyof typeof INTERVAL_UNITS;
+export const INTERVAL_UNIT_LABELS: Record<IntervalUnit, string> = { hour: 'Hour(s)', day: 'Day(s)', week: 'Week(s)', month: 'Month(s)', year: 'Year(s)' };
+
+export function intervalToDays(value: number, unit: IntervalUnit): number {
+  return (value || 1) * INTERVAL_UNITS[unit];
+}
+
+export function getSupplyInfo(totalPills: number, dailyRate: number, startTime?: number): { days: number; hours: number; date: Date } {
+  if (dailyRate <= 0 || totalPills <= 0) return { days: 0, hours: 0, date: new Date(startTime ?? Date.now()) };
+  const days = Math.max(0, Math.ceil(totalPills / dailyRate) - 1);
+  const hours = Math.max(0, Math.ceil((totalPills / dailyRate) * 24) - 1);
+  const base = startTime ?? Date.now();
+  const date = new Date(base + (hours < 24 ? hours : days * 24) * 3600000);
+  return { days, hours, date };
+}
+
+export function daysToInterval(days: number): { value: number; unit: IntervalUnit; preset: 'daily' | 'weekly' | 'monthly' | 'yearly' | 'custom' } {
+  const d = days || 1;
+  if (d === 1) return { value: 1, unit: 'day', preset: 'daily' };
+  if (d === 7) return { value: 1, unit: 'week', preset: 'weekly' };
+  if (d === 30) return { value: 1, unit: 'month', preset: 'monthly' };
+  if (d === 365) return { value: 1, unit: 'year', preset: 'yearly' };
+  const hours = d * 24;
+  const roundedHours = Math.round(hours * 100) / 100;
+  if (d < 1 && Math.abs(hours - roundedHours) < 0.001) {
+    return { value: roundedHours, unit: 'hour', preset: 'custom' };
+  }
+  if (d >= 365 && d % 365 === 0) return { value: d / 365, unit: 'year', preset: 'custom' };
+  if (d >= 30 && d % 30 === 0) return { value: d / 30, unit: 'month', preset: 'custom' };
+  if (d >= 7 && d % 7 === 0) return { value: d / 7, unit: 'week', preset: 'custom' };
+  return { value: d, unit: 'day', preset: 'custom' };
+}
+
 export function formatInterval(days: number): string {
   const hours = days * 24;
+  if (hours < 1) {
+    const mins = Math.round(hours * 60);
+    return `Every ${mins} min${mins !== 1 ? 's' : ''}`;
+  }
   const roundedHours = Math.round(hours);
   if (Math.abs(hours - roundedHours) < 0.01 && roundedHours < 24) {
-    if (roundedHours === 0) {
-      const mins = Math.round(hours * 60);
-      return `Every ${mins} min`;
-    }
     return `Every ${roundedHours} hour${roundedHours !== 1 ? 's' : ''}`;
   }
-  if (days === 1) return 'Every day';
-  return `Every ${days} day${days !== 1 ? 's' : ''}`;
+  if (Math.abs(hours - roundedHours) < 0.01) {
+    const daysInt = Math.round(hours / 24);
+    return daysInt === 1 ? 'Every day' : `Every ${daysInt} day${daysInt !== 1 ? 's' : ''}`;
+  }
+  if (hours < 24) return `Every ${Math.round(hours * 100) / 100} hours`;
+  return `Every ${Math.round(days * 100) / 100} days`;
 }
