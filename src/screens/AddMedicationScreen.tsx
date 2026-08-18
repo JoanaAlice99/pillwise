@@ -7,7 +7,7 @@ import { useTheme } from '../utils/theme';
 import { useAlert } from '../utils/alertContext';
 import { getMedication, saveMedication } from '../utils/database';
 import { Medication } from '../models/Medication';
-import { INTERVAL_UNITS, INTERVAL_UNIT_LABELS, IntervalUnit, intervalToDays, daysToInterval } from '../utils/calculations';
+import { INTERVAL_UNITS, INTERVAL_UNIT_LABELS, IntervalUnit, intervalToDays, daysToInterval, deriveStock } from '../utils/calculations';
 
 type RootStackParamList = {
   AddMedication: { id?: number } | undefined;
@@ -22,8 +22,7 @@ interface FormState {
   strengthUnit: string;
   customUnit: string;
   pillsPerBox: string;
-  boxCount: string;
-  extraPills: string;
+  totalUnits: string;
   dailyDosage: string;
   dosesPerInterval: string;
   intervalValue: string;
@@ -48,7 +47,7 @@ export default function AddMedicationScreen({ route, navigation }: Props) {
   const { showAlert } = useAlert();
   const editId = route.params?.id;
   const [form, setForm] = useState<FormState>({
-    name: '', medicationType: '', milligramStrength: '', strengthUnit: 'mg', customUnit: '', pillsPerBox: '', boxCount: '', extraPills: '0',
+    name: '', medicationType: '', milligramStrength: '', strengthUnit: 'mg', customUnit: '', pillsPerBox: '', totalUnits: '',
     dailyDosage: '', dosesPerInterval: '1', intervalValue: '1', intervalUnit: 'day', intervalPreset: 'daily', lowStockThresholdDays: '30', notes: '',
   });
   const [unitPickerOpen, setUnitPickerOpen] = useState(false);
@@ -72,8 +71,7 @@ export default function AddMedicationScreen({ route, navigation }: Props) {
         strengthUnit: su === 'mg' ? 'mg' : 'custom',
         customUnit: su !== 'mg' ? su : '',
         pillsPerBox: String(med.pillsPerBox || ''),
-        boxCount: String(med.boxCount || ''),
-        extraPills: String(med.extraPills || '0'),
+        totalUnits: String(med.pillsPerBox * med.boxCount + (med.extraPills || 0)),
         dailyDosage: String(med.dailyDosage / med.intakesPerInterval),
         dosesPerInterval: String(med.dosesPerInterval || '1'),
         intervalValue: String(intervalValue), intervalUnit, intervalPreset,
@@ -90,12 +88,16 @@ export default function AddMedicationScreen({ route, navigation }: Props) {
       return;
     }
     const pillBox = parseInt(form.pillsPerBox, 10) || 0;
-    const boxCnt = parseInt(form.boxCount, 10) || 0;
-    const loose = parseInt(form.extraPills, 10) || 0;
-    if (pillBox * boxCnt + loose === 0) {
-      showAlert({ title: 'Required', message: 'You must have at least some stock (boxes, loose pills, or both).' });
+    const total = parseInt(form.totalUnits, 10) || 0;
+    if (total > 0 && pillBox === 0) {
+      showAlert({ title: 'Required', message: 'Units per Box is required.' });
       return;
     }
+    if (total === 0) {
+      showAlert({ title: 'Required', message: 'You must have at least some stock.' });
+      return;
+    }
+    const { boxCount: derivedBoxes, extraPills: derivedLoose } = deriveStock(pillBox, total);
     const existing = editId ? await getMedication(editId) : null;
     const data = {
       id: editId || Date.now(),
@@ -104,8 +106,8 @@ export default function AddMedicationScreen({ route, navigation }: Props) {
       milligramStrength: parseFloat(form.milligramStrength) || 0,
       strengthUnit: form.strengthUnit === 'custom' ? form.customUnit : 'mg',
       pillsPerBox: pillBox,
-      boxCount: boxCnt,
-      extraPills: loose,
+      boxCount: derivedBoxes,
+      extraPills: derivedLoose,
       dailyDosage: (parseFloat(form.dailyDosage) || 1) * Math.max(1, parseInt(form.dosesPerInterval, 10) || 1),
       dosesPerInterval: Math.max(1, parseInt(form.dosesPerInterval, 10) || 1),
       dosageIntervalDays: form.intervalPreset === 'daily' ? 1 : form.intervalPreset === 'weekly' ? 7 : form.intervalPreset === 'monthly' ? 30 : form.intervalPreset === 'yearly' ? 365 : intervalToDays(parseFloat(form.intervalValue) || 1, form.intervalUnit),
@@ -125,13 +127,12 @@ export default function AddMedicationScreen({ route, navigation }: Props) {
     }
     if (step === 1) {
       const pillBox = parseInt(form.pillsPerBox, 10) || 0;
-      const boxCnt = parseInt(form.boxCount, 10) || 0;
-      const loose = parseFloat(form.extraPills) || 0;
-      if (boxCnt > 0 && pillBox === 0) {
-        showAlert({ title: 'Required', message: 'Units per Box is required when Boxes is greater than 0.' });
+      const total = parseInt(form.totalUnits, 10) || 0;
+      if (total > 0 && pillBox === 0) {
+        showAlert({ title: 'Required', message: 'Units per Box is required.' });
         return;
       }
-      if (pillBox * boxCnt + loose === 0) {
+      if (total === 0) {
         showAlert({ title: 'Required', message: 'You must have at least some stock.' });
         return;
       }
@@ -246,9 +247,8 @@ export default function AddMedicationScreen({ route, navigation }: Props) {
             <Text style={[styles.sectionTitle, { color: colors.textPrimary, fontSize: fonts.xl }]}>Stock</Text>
             <View style={styles.row}>
               <View style={{ flex: 1 }}>{field('Units per Box', 'pillsPerBox', { numeric: true, integer: true, placeholder: 'e.g. 30', maxLength: 4 })}</View>
-              <View style={{ flex: 1 }}>{field('Boxes', 'boxCount', { numeric: true, integer: true, placeholder: 'e.g. 2', maxLength: 4 })}</View>
+              <View style={{ flex: 1 }}>{field('Total Units', 'totalUnits', { numeric: true, integer: true, placeholder: 'e.g. 60', maxLength: 6 })}</View>
             </View>
-            {field('Extra Loose Units', 'extraPills', { numeric: true, placeholder: 'e.g. 5' })}
             {field('Low Stock Threshold (days)', 'lowStockThresholdDays', { numeric: true, integer: true, placeholder: 'e.g. 30', maxLength: 3, clampMin: 1, clampMax: 365 })}
           </View>
         )}

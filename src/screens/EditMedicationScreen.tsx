@@ -7,7 +7,7 @@ import { useTheme } from '../utils/theme';
 import { useAlert } from '../utils/alertContext';
 import { getMedication, saveMedication } from '../utils/database';
 import { Medication } from '../models/Medication';
-import { INTERVAL_UNITS, INTERVAL_UNIT_LABELS, IntervalUnit, intervalToDays, daysToInterval } from '../utils/calculations';
+import { INTERVAL_UNITS, INTERVAL_UNIT_LABELS, IntervalUnit, intervalToDays, daysToInterval, deriveStock } from '../utils/calculations';
 
 type RootStackParamList = {
   EditMedication: { id: number };
@@ -26,8 +26,7 @@ export default function EditMedicationScreen({ route, navigation }: Props) {
   const [strengthUnit, setStrengthUnit] = useState('mg');
   const [customUnit, setCustomUnit] = useState('');
   const [pillsPerBox, setPillsPerBox] = useState('');
-  const [boxCount, setBoxCount] = useState('');
-  const [extraPills, setExtraPills] = useState('0');
+  const [totalUnits, setTotalUnits] = useState('');
   const [dailyDosage, setDailyDosage] = useState('');
   const [dosesPerInterval, setDosesPerInterval] = useState('1');
   const [intervalValue, setIntervalValue] = useState('1');
@@ -52,8 +51,7 @@ export default function EditMedicationScreen({ route, navigation }: Props) {
       setStrengthUnit(su === 'mg' ? 'mg' : 'custom');
       setCustomUnit(su !== 'mg' ? su : '');
       setPillsPerBox(String(med.pillsPerBox || ''));
-      setBoxCount(String(med.boxCount || ''));
-      setExtraPills(String(med.extraPills || '0'));
+      setTotalUnits(String(med.pillsPerBox * med.boxCount + (med.extraPills || 0)));
       setDailyDosage(String(med.dailyDosage / med.intakesPerInterval));
       setDosesPerInterval(String(med.dosesPerInterval || '1'));
       setLowStockThresholdDays(String(med.lowStockThresholdDays || '30'));
@@ -73,16 +71,16 @@ export default function EditMedicationScreen({ route, navigation }: Props) {
       return;
     }
     const pillBox = parseInt(pillsPerBox, 10) || 0;
-    const boxCnt = parseInt(boxCount, 10) || 0;
-    const loose = parseFloat(extraPills) || 0;
-    if (boxCnt > 0 && pillBox === 0) {
-      showAlert({ title: 'Required', message: 'Units per Box is required when Boxes is greater than 0.' });
+    const total = parseInt(totalUnits, 10) || 0;
+    if (total > 0 && pillBox === 0) {
+      showAlert({ title: 'Required', message: 'Units per Box is required.' });
       return;
     }
-    if (pillBox * boxCnt + loose === 0) {
+    if (total === 0) {
       showAlert({ title: 'Required', message: 'You must have at least some stock.' });
       return;
     }
+    const { boxCount: derivedBoxes, extraPills: derivedLoose } = deriveStock(pillBox, total);
     const existing = await getMedication(id);
     const data = {
       id,
@@ -91,8 +89,8 @@ export default function EditMedicationScreen({ route, navigation }: Props) {
       milligramStrength: parseFloat(milligramStrength) || 0,
       strengthUnit: strengthUnit === 'custom' ? customUnit : 'mg',
       pillsPerBox: pillBox,
-      boxCount: boxCnt,
-      extraPills: loose,
+      boxCount: derivedBoxes,
+      extraPills: derivedLoose,
       dailyDosage: (parseFloat(dailyDosage) || 1) * Math.max(1, parseInt(dosesPerInterval, 10) || 1),
       dosesPerInterval: Math.max(1, parseInt(dosesPerInterval, 10) || 1),
       dosageIntervalDays: intervalPreset === 'daily' ? 1 : intervalPreset === 'weekly' ? 7 : intervalPreset === 'monthly' ? 30 : intervalPreset === 'yearly' ? 365 : intervalToDays(parseFloat(intervalValue) || 1, intervalUnit),
@@ -198,9 +196,8 @@ export default function EditMedicationScreen({ route, navigation }: Props) {
           <Text style={[styles.sectionTitle, { color: colors.textPrimary, fontSize: fonts.xl }]}>Stock</Text>
           <View style={styles.row}>
             <View style={{ flex: 1 }}>{field('Units per Box', pillsPerBox, setPillsPerBox, { numeric: true, integer: true, placeholder: 'e.g. 30', maxLength: 4 })}</View>
-            <View style={{ flex: 1 }}>{field('Boxes', boxCount, setBoxCount, { numeric: true, integer: true, placeholder: 'e.g. 2', maxLength: 4 })}</View>
+            <View style={{ flex: 1 }}>{field('Total Units', totalUnits, setTotalUnits, { numeric: true, integer: true, placeholder: 'e.g. 60', maxLength: 6 })}</View>
           </View>
-          {field('Extra Loose Units', extraPills, setExtraPills, { numeric: true, placeholder: 'e.g. 5' })}
           {field('Low Stock Threshold (days)', lowStockThresholdDays, setLowStockThresholdDays, { numeric: true, integer: true, placeholder: 'e.g. 30', maxLength: 3, clampMin: 1, clampMax: 365 })}
         </View>
 

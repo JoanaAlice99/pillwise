@@ -45,6 +45,11 @@ export class StockCalculator {
   }
 }
 
+export function deriveStock(pillsPerBox: number, totalUnits: number): { boxCount: number; extraPills: number } {
+  if (pillsPerBox <= 0) return { boxCount: 0, extraPills: Math.max(0, totalUnits) };
+  return { boxCount: Math.floor(totalUnits / pillsPerBox), extraPills: totalUnits % pillsPerBox };
+}
+
 export const INTERVAL_UNITS = { hour: 1/24, day: 1, week: 7, month: 30, year: 365 } as const;
 export type IntervalUnit = keyof typeof INTERVAL_UNITS;
 export const INTERVAL_UNIT_LABELS: Record<IntervalUnit, string> = { hour: 'Hour(s)', day: 'Day(s)', week: 'Week(s)', month: 'Month(s)', year: 'Year(s)' };
