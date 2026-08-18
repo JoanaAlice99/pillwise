@@ -5,8 +5,9 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../utils/theme';
 import { useAlert } from '../utils/alertContext';
+import { DateFormatter } from '../utils/dateFormatter';
 import { getAllMedications, getDoseCountSince, getTotalPillsTaken, logDose, getUserProfile, saveMedication, getLastDoseTimestamp, purgeOldDoseLogs } from '../utils/database';
-import { StockCalculator } from '../utils/calculations';
+import { StockCalculator, getDoseState } from '../utils/calculations';
 import { Medication } from '../models/Medication';
 import MedicationCard from '../components/MedicationCard';
 import FilterBar from '../components/FilterBar';
@@ -17,20 +18,6 @@ type RootStackParamList = {
   MedicationDetail: { id: number };
   AddMedication: { id?: number };
   };
-
-function getDoseState(med: Medication, count: number, now: number = Date.now()) {
-  const intakesPer = med.intakesPerInterval;
-  const intervalMs = med.dosageIntervalDays * 86400000;
-  const ref = med.periodStart || med.createdAt;
-  const elapsed = ref ? now - new Date(ref).getTime() : 0;
-  const fullIntervals = Math.max(0, Math.floor(elapsed / intervalMs));
-  const expected = fullIntervals * intakesPer;
-  const overdue = Math.max(0, expected - count);
-  const periodEndedCheck = med.periodStart ? now >= new Date(med.periodStart).getTime() + intervalMs : true;
-  const extraIntakes = Math.max(0, count - expected);
-  const doneState = periodEndedCheck ? extraIntakes >= intakesPer : count >= intakesPer;
-  return { intakesPer, expected, overdue, extraIntakes, periodEndedCheck, doneState };
-}
 
 export default function HomeScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -80,9 +67,9 @@ export default function HomeScreen() {
     const ref = med.periodStart || med.createdAt;
     const count = ref ? await getDoseCountSince(id, ref) : 0;
     const perIntake = med.perIntakeDosage;
-    const { overdue, doneState } = getDoseState(med, count);
+    const { overdue, done, overdueMs } = getDoseState(med, count, lastDoseTs[id] || null);
 
-    if (doneState) {
+    if (done) {
       showAlert({
         title: 'Reset Dose Counter',
         message: 'You already took all doses for this period. Reset to take a new dose before the interval ends?',
@@ -100,9 +87,9 @@ export default function HomeScreen() {
     if (overdue > 0) {
       showAlert({
         title: 'Overdue',
-        message: `You have ${overdue} dose${overdue > 1 ? 's' : ''} overdue from last period.\n\nDo not take a double dose to make up for last day(s). Skip and take today's scheduled dose normally, and contact your doctor or pharmacist for safe guidance.`,
+        message: `You have ${overdue} dose${overdue > 1 ? 's' : ''} overdue${overdueMs > 0 ? ` by ${DateFormatter.formatDuration(overdueMs)}` : ''}.`,
         buttons: [
-          { text: 'Skip', style: 'cancel', onPress: async () => {
+          { text: 'Ok', style: 'cancel', onPress: async () => {
             await saveMedication(new Medication({ ...med, periodStart: new Date().toISOString() }));
             loadData();
            }},
@@ -146,8 +133,8 @@ export default function HomeScreen() {
       case 'low': return effLow && effPills > 0;
       case 'out': return effPills <= 0;
       case 'pending': {
-        const st = getDoseState(m, taken);
-        return !st.doneState && effPills > 0;
+        const st = getDoseState(m, taken, lastDoseTs[m.id] || null);
+        return !st.done && effPills > 0;
       }
       default: return true;
     }

@@ -45,4 +45,17 @@ export class DateFormatter {
     const d = String(date.getDate()).padStart(2, '0');
     return `${y}${m}${d}`;
   }
+
+  static formatDuration(ms: number): string {
+    if (ms <= 0) return '0 minutes';
+    const totalMin = Math.max(1, Math.round(ms / 60000));
+    const days = Math.floor(totalMin / 1440);
+    const hours = Math.floor((totalMin % 1440) / 60);
+    const mins = totalMin % 60;
+    const parts: string[] = [];
+    if (days > 0) parts.push(`${days} day${days !== 1 ? 's' : ''}`);
+    if (hours > 0) parts.push(`${hours} hour${hours !== 1 ? 's' : ''}`);
+    if (mins > 0) parts.push(`${mins} minute${mins !== 1 ? 's' : ''}`);
+    return parts.join(' ');
+  }
 }

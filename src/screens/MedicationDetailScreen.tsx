@@ -8,7 +8,7 @@ import { useTheme } from '../utils/theme';
 import { useAlert } from '../utils/alertContext';
 import { getMedication, getDoseCountSince, getTotalPillsTaken, getRecentDosesSince, purgeOldDoseLogs, deleteDoseLog, logDose, deleteMedication, saveMedication, getLastDoseTimestamp } from '../utils/database';
 import { DateFormatter } from '../utils/dateFormatter';
-import { formatInterval, getSupplyInfo } from '../utils/calculations';
+import { formatInterval, getSupplyInfo, getDoseState } from '../utils/calculations';
 import { Medication } from '../models/Medication';
 import StockBar from '../components/StockBar';
 
@@ -54,18 +54,10 @@ export default function MedicationDetailScreen({ route, navigation }: Props) {
     const ps = med.periodStart;
     const ref = ps || med.createdAt;
     const count = ref ? await getDoseCountSince(id, ref) : 0;
-    const intakesPer = med.intakesPerInterval;
     const perIntake = med.perIntakeDosage;
-    const elapsed = Date.now() - new Date(ref).getTime();
-    const intervalMs = med.dosageIntervalDays * 86400000;
-    const fullIntervals = Math.max(0, Math.floor(elapsed / intervalMs));
-    const expected = fullIntervals * intakesPer;
-    const overdue = Math.max(0, expected - count);
-    const periodEndedCheck = ps ? Date.now() >= new Date(ps).getTime() + intervalMs : true;
-    const extraIntakes = Math.max(0, count - expected);
-    const doneState = periodEndedCheck ? extraIntakes >= intakesPer : count >= intakesPer;
+    const { overdue, done, overdueMs } = getDoseState(med, count, lastDoseTs);
 
-    if (doneState) {
+    if (done) {
       showAlert({
         title: 'Reset Dose Counter',
         message: 'You already took all doses for this period. Reset to take a new dose before the interval ends?',
@@ -83,9 +75,9 @@ export default function MedicationDetailScreen({ route, navigation }: Props) {
     if (overdue > 0) {
       showAlert({
         title: 'Overdue',
-        message: `You have ${overdue} dose${overdue > 1 ? 's' : ''} overdue from last period.\n\nDo not take a double dose to make up for last day(s). Skip and take today's scheduled dose normally, and contact your doctor or pharmacist for safe guidance.`,
+        message: `You have ${overdue} dose${overdue > 1 ? 's' : ''} overdue${overdueMs > 0 ? ` by ${DateFormatter.formatDuration(overdueMs)}` : ''}.`,
         buttons: [
-          { text: 'Skip', style: 'cancel', onPress: async () => {
+          { text: 'Ok', style: 'cancel', onPress: async () => {
             await saveMedication(new Medication({ ...med, periodStart: new Date().toISOString() }));
             load();
           }},
@@ -168,18 +160,8 @@ export default function MedicationDetailScreen({ route, navigation }: Props) {
 
   if (!med) return null;
 
-  const ps = med.periodStart;
-  const intervalMs = med.dosageIntervalDays * 86400000;
-  const ref = ps || med.createdAt;
-  const elapsed = Date.now() - new Date(ref).getTime();
-  const fullIntervals = Math.max(0, Math.floor(elapsed / intervalMs));
-  const expected = fullIntervals * med.intakesPerInterval;
-  const overdueCount = Math.max(0, expected - todayTaken);
-  const periodEnded = ps ? Date.now() >= new Date(ps).getTime() + intervalMs : true;
-  const extraIntakes = Math.max(0, todayTaken - expected);
-  const done = periodEnded ? extraIntakes >= med.intakesPerInterval : todayTaken >= med.intakesPerInterval;
-  const nextTakeTs = ps ? new Date(ps).getTime() + intervalMs : Date.now() + intervalMs;
-  const anchor = done && nextTakeTs > Date.now() ? nextTakeTs : Date.now();
+  const { overdue: overdueCount, done, remaining, periodEnded, nextDueTime } = getDoseState(med, todayTaken, lastDoseTs);
+  const anchor = done && nextDueTime > Date.now() ? nextDueTime : Date.now();
   const effPills = Math.max(med.totalPills, 0);
   const effDaily = med.effectiveDailyDosage;
   const fullDays = effDaily > 0 ? Math.floor(effPills / effDaily) : effPills;
@@ -188,11 +170,10 @@ export default function MedicationDetailScreen({ route, navigation }: Props) {
   const supplyText = ended ? 'ended' : effDaily <= 0 ? 'ends today' : hours < 24 ? (hours === 0 ? `${effPills} pill${effPills > 1 ? 's' : ''} left` : `ends in ${hours} hour${hours !== 1 ? 's' : ''}`) : DateFormatter.formatSupply(days);
   const depletionDateText = ended ? null : supplyDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
   const pct = med.lowStockThresholdDays > 0 ? Math.min(fullDays / med.lowStockThresholdDays, 1) : 1;
-  const remaining = done ? 0 : Math.round(Math.max(0, med.dailyDosage - extraIntakes * med.perIntakeDosage) * 100) / 100;
   const canTake = effPills > 0 && !done;
   const dateOpts: Intl.DateTimeFormatOptions = med.dosageIntervalDays >= 365 ? { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' } : { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' };
   const nextDoseText = ended ? '' : canTake ? 'Now' : (() => {
-    const pd = ps ? new Date(new Date(ps).getTime() + med.dosageIntervalDays * 86400000) : new Date(Date.now() + med.dosageIntervalDays * 86400000);
+    const pd = new Date(nextDueTime);
     return `${pd.toLocaleDateString(undefined, dateOpts)}`;
   })();
 
@@ -212,7 +193,7 @@ export default function MedicationDetailScreen({ route, navigation }: Props) {
         <View style={styles.actionRow}>
             <TouchableOpacity style={[styles.actionBtn, { backgroundColor: ended ? 'rgba(239,83,80,0.15)' : overdueCount > 0 ? 'rgba(255,167,38,0.15)' : canTake ? `${colors.primary}18` : 'rgba(76,175,80,0.15)' }]} onPress={handleTake}>
             <Ionicons name={ended ? 'close' : overdueCount > 0 ? 'alert-circle' : done ? 'checkmark-circle' : 'add-circle'} size={20} color={ended ? '#EF5350' : overdueCount > 0 ? '#FFA726' : canTake ? colors.primary : '#4CAF50'} />
-            <Text style={{ color: ended ? '#EF5350' : overdueCount > 0 ? '#FFA726' : canTake ? colors.primary : '#4CAF50', fontSize: fonts.base, fontWeight: '600' }}>{ended ? 'Out' : done ? 'Done (Reset?)' : overdueCount > 0 ? `Overdue (${overdueCount})` : `Take (${remaining} left)`}</Text>
+            <Text style={{ color: ended ? '#EF5350' : overdueCount > 0 ? '#FFA726' : canTake ? colors.primary : '#4CAF50', fontSize: fonts.base, fontWeight: '600' }}>{ended ? 'Out' : overdueCount > 0 ? `Overdue (${overdueCount})` : done ? 'Done (Reset?)' : `Take (${remaining} left)`}</Text>
           </TouchableOpacity>
           <TouchableOpacity style={[styles.actionBtn, { backgroundColor: `${colors.accent}18` }]} onPress={handleAddToCalendar}>
             <Ionicons name="calendar-outline" size={20} color={colors.accent} />

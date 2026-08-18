@@ -1,3 +1,5 @@
+import { Medication } from '../models/Medication';
+
 export interface MedicationInfo {
   pillsPerBox: number;
   boxCount: number;
@@ -48,6 +50,44 @@ export class StockCalculator {
 export function deriveStock(pillsPerBox: number, totalUnits: number): { boxCount: number; extraPills: number } {
   if (pillsPerBox <= 0) return { boxCount: 0, extraPills: Math.max(0, totalUnits) };
   return { boxCount: Math.floor(totalUnits / pillsPerBox), extraPills: totalUnits % pillsPerBox };
+}
+
+export const OVERDUE_GRACE_MS = 3600000;
+
+export interface DoseState {
+  intakesPer: number;
+  expected: number;
+  overdue: number;
+  overdueMs: number;
+  extraIntakes: number;
+  periodEnded: boolean;
+  done: boolean;
+  nextDueTime: number;
+  remaining: number;
+}
+
+export function getDoseState(med: Medication, count: number, lastDoseTs: string | null = null, now: number = Date.now()): DoseState {
+  const intakesPer = med.intakesPerInterval;
+  const intervalMs = med.dosageIntervalDays * 86400000;
+  const ref = med.periodStart || med.createdAt;
+  const refTs = ref ? new Date(ref).getTime() : now;
+  const elapsed = Math.max(0, now - refTs);
+  const fullIntervals = Math.floor(elapsed / intervalMs);
+  const expected = fullIntervals * intakesPer;
+  const extraIntakes = Math.max(0, count - expected);
+  const periodEnded = med.periodStart ? now >= refTs + intervalMs : true;
+  const done = periodEnded ? extraIntakes >= intakesPer : count >= intakesPer;
+
+  const lastTs = lastDoseTs ? Math.max(new Date(lastDoseTs).getTime(), refTs) : refTs;
+  const nextDueTime = lastTs + intervalMs;
+  const overdueSlots = now >= nextDueTime + OVERDUE_GRACE_MS
+    ? Math.floor((now - OVERDUE_GRACE_MS - nextDueTime) / intervalMs) + 1
+    : 0;
+  const unitsBehind = Math.max(0, expected - count);
+  const overdue = overdueSlots > 0 || unitsBehind > 0 ? Math.max(overdueSlots, unitsBehind) : 0;
+  const overdueMs = overdue > 0 ? now - nextDueTime : 0;
+  const remaining = done ? 0 : Math.round((unitsBehind + Math.max(0, med.dailyDosage - extraIntakes * med.perIntakeDosage)) * 100) / 100;
+  return { intakesPer, expected, overdue, overdueMs, extraIntakes, periodEnded, done, nextDueTime, remaining };
 }
 
 export const INTERVAL_UNITS = { hour: 1/24, day: 1, week: 7, month: 30, year: 365 } as const;
